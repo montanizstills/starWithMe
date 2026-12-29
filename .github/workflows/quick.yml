@@ -47,6 +47,9 @@ jobs:
       - name: rotate-admin-password with a fake Canvas (SWM-228)
         run: tests/local/rotate-admin-password.test.sh
 
+      - name: Backup and restore with a stand-in Canvas (SWM-213)
+        run: tests/local/backup-restore.test.sh
+
       - name: Postman files hold no secrets and match the example course (SWM-190)
         run: tests/postman/static.sh
 
