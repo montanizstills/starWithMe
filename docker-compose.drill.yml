@@ -8,3 +8,6 @@ services:
   db:
     ports: !override
       - "127.0.0.1:${DRILL_DB_PORT:-5442}:5432"
+  heygen:
+    ports: !override
+      - "127.0.0.1:${DRILL_HEYGEN_PORT:-8180}:8080"

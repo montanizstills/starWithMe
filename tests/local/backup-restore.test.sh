@@ -20,7 +20,7 @@ work=$(mktemp -d); touch "$work/out"
 repo="$work/repo"
 unset COMPOSE_FILE CANVAS_IMAGE
 export COMPOSE_PROJECT_NAME=swm-brtest COMPOSE_FILE=docker-compose.yml:test.yml
-export CANVAS_URL=http://localhost:3190 DRILL_PORT=3191 DRILL_DB_PORT=5491
+export CANVAS_URL=http://localhost:3190 DRILL_PORT=3191 DRILL_DB_PORT=5491 DRILL_HEYGEN_PORT=8191
 IMAGE=swm-canvas-stub:test
 finish() {
   cd "$repo" 2>/dev/null && {
@@ -41,7 +41,9 @@ cp -R "$ROOT/start.sh" "$ROOT/Dockerfile" "$ROOT/tools" "$ROOT"/docker-compose*.
 ref=$(sed -n 's/^ARG CANVAS_REF=//p' "$repo/Dockerfile")
 secret() { od -An -N16 -tx1 /dev/urandom | tr -d ' \n'; }
 { echo "POSTGRES_PASSWORD=$(secret)"; echo "CANVAS_ADMIN_EMAIL=t@example.test"; echo "CANVAS_ADMIN_PASSWORD=$(secret)"
-  echo "CANVAS_API_TOKEN=$(secret)"; echo "CANVAS_IMAGE=$IMAGE"; echo "DB_HOST_PORT=5490"; } > "$repo/.env"
+  echo "CANVAS_API_TOKEN=$(secret)"; echo "CANVAS_IMAGE=$IMAGE"; echo "DB_HOST_PORT=5490"
+  # heygen-service keeps no data, so any small image can stand in for it here
+  echo "HEYGEN_IMAGE=redis:7-alpine"; echo "HEYGEN_HOST_PORT=8190"; } > "$repo/.env"
 printf 'services:\n  web:\n    ports: !override ["127.0.0.1:3190:3000"]\n' > "$repo/test.yml"
 cat > "$work/stub/entrypoint.sh" <<'STUB'
 #!/bin/sh
