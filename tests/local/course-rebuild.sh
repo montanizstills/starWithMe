@@ -31,10 +31,10 @@ copies() { sql "select count(*) from courses where sis_source_id='$1' and workfl
 summary() { jq -c "$1" "$2"; }
 # Makes a course by hand through the API and prints its id. The token goes to
 # curl on stdin, never on its command line.
-by_hand() { # name, sis id (may be empty)
+by_hand() { # name [sis id]; Canvas answers 400 to an empty SIS id, so leave it out
   sed -n 's/^CANVAS_API_TOKEN=\(.*\)/header = "Authorization: Bearer \1"/p' .env |
     curl -fsS -K - "$CANVAS_URL/api/v1/accounts/1/courses" \
-      --data-urlencode "course[name]=$1" --data-urlencode "course[sis_course_id]=$2" | jq -r .id
+      --data-urlencode "course[name]=$1" ${2:+--data-urlencode "course[sis_course_id]=$2"} | jq -r .id
 }
 refused() { # folder name, course id
   local rc=0
@@ -56,8 +56,10 @@ $courses apply "$COURSE" --target local > "$work/r.json"
 is "changes on one more apply" 0 "$(jq '.changes | length' "$work/r.json")"
 
 step "Delete refuses courses made by hand"
-refused hand-made-no-sis "$(by_hand hand-made-no-sis "")"
-refused hand-made-with-sis "$(by_hand hand-made-with-sis hand-made-with-sis)"
+id="$(by_hand hand-made-no-sis)"  # assigned first, so a failed request stops the script
+refused hand-made-no-sis "$id"
+id="$(by_hand hand-made-with-sis hand-made-with-sis)"
+refused hand-made-with-sis "$id"
 
 step "Take a database dump, then move git and Canvas on"
 docker compose exec -T db pg_dump -U canvas -Fc canvas_development > "$work/old.dump"
