@@ -165,4 +165,4 @@ echo
 say "Restored $src"
 echo "   Time to recover: $(duration "$up_after") until Canvas answered, $(duration $(($(date +%s) - started))) with checks"
 echo "   Backup age: $(duration "$age"). Anything students did in that time is not in it."
-echo "   Logins are as they were at the backup. Course content newer than that comes back from git with tools/courses/courses apply."
+echo "   Logins are as they were at the backup. Course content newer than that comes back from git with: tools/courses/courses apply --all --target ${SMOKE_TARGET:-local}"

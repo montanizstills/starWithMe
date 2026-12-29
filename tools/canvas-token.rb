@@ -5,6 +5,9 @@
 #   docker compose exec -T -e TOKEN_PURPOSE="..." web \
 #     bundle exec rails runner "$(cat tools/canvas-token.rb)" 2>runner.err | sed -n 's/^TOKEN=//p'
 #
+# TOKEN_LOGIN makes the token for that login instead of the site admin, for
+# example the test student (tools/postman/run.sh, SWM-190).
+#
 # Tokens with the same TOKEN_PURPOSE are replaced, so there is only ever one.
 # It also turns on SIS imports, which `courses apply` needs (SWM-205).
 #
@@ -40,7 +43,8 @@ end
   warn "turned the default developer key on for #{acct.name}"
 end
 
-user = Pseudonym.active.find_by!(unique_id: ENV.fetch("CANVAS_LMS_ADMIN_EMAIL")).user
+login = ENV["TOKEN_LOGIN"].presence || ENV.fetch("CANVAS_LMS_ADMIN_EMAIL")
+user = Pseudonym.active.find_by!(unique_id: login).user
 user.access_tokens.active.where(purpose: purpose).each(&:destroy)
 token = user.access_tokens.create!(purpose: purpose, developer_key: key)
 puts "TOKEN=#{token.full_token}"

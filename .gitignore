@@ -51,8 +51,9 @@ log.txt
 
 ## Local secrets (never commit)
 .env
-# tools/rotate-admin-password.sh's scratch copy of .env
+# scratch copies of .env (tools/rotate-admin-password.sh, tools/postman/run.sh)
 .env.rotate.*
+.env.postman.*
 
 ## courses tool (tools/courses): its virtualenv and Python caches
 tools/courses/.venv/
@@ -61,3 +62,6 @@ __pycache__/
 
 ## ./start.sh --backup output: student data, never in git (SWM-213)
 /backups/
+
+## Postman API tests: the last run's report (tools/postman/run.sh)
+postman/results/

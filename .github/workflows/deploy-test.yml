@@ -125,6 +125,23 @@ jobs:
           grep -q "Example course applied: 0 change(s)." <<<"$out"
           grep -c '^CANVAS_API_TOKEN=.' .env
 
+      # SWM-190: the Postman collection people run by hand, with the same command.
+      # It signs in with the .env token from the step above and makes the test
+      # student's own. Any failed check in any request fails the job. Then
+      # neither token may be in the output or the report that gets uploaded.
+      - name: Canvas API tests, Postman collection (SWM-190)
+        run: |
+          tools/postman/run.sh ci 2>&1 | tee postman.log; rc="${PIPESTATUS[0]}"
+          umask 077
+          sed -n 's/^CANVAS_API_TOKEN=//p; s/^TEST_STUDENT_API_TOKEN=//p' .env > tokens
+          [ "$(grep -c . tokens)" = 2 ] || { echo "expected two tokens in .env"; rm -f tokens; exit 1; }
+          if grep -qFf tokens postman.log postman/results/junit.xml; then
+            rm -f tokens postman.log postman/results/junit.xml
+            echo "a token is in the Postman output"; exit 1
+          fi
+          rm -f tokens
+          exit "$rc"
+
       # SWM-228: tools/rotate-admin-password.sh against the real Canvas. It
       # prints nothing; the old password and token stop working, the new ones
       # work (a real login form post), and the start.sh hook still applies the
@@ -171,6 +188,11 @@ jobs:
       - name: Back up, drill, wipe and restore (SWM-213)
         run: tests/local/backup-restore-live.sh 2>&1 | tee restore-drill.log; exit "${PIPESTATUS[0]}"
 
+      # SWM-224: delete a course and add it again (one copy), refuse courses
+      # made by hand, and rebuild every course after restoring an older dump.
+      - name: Delete and rebuild courses (SWM-224)
+        run: tests/local/course-rebuild.sh 2>&1 | tee course-rebuild.log; exit "${PIPESTATUS[0]}"
+
       - name: Stack logs on failure
         if: failure()
         run: docker compose logs --no-color --tail 300 > stack.log 2>&1 || true
@@ -184,9 +206,11 @@ jobs:
             smoke-runtime.log
             restore-drill.log
             stack.log
+            course-rebuild.log
             apply-first.json
             apply-second.json
             tests/e2e/test-results
+            postman/results/junit.xml
           if-no-files-found: ignore
 
       - name: Tear down

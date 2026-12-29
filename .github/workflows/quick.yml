@@ -50,7 +50,10 @@ jobs:
       - name: Backup and restore with a stand-in Canvas (SWM-213)
         run: tests/local/backup-restore.test.sh
 
-      - name: courses tool unit tests (SWM-204, SWM-205)
+      - name: Postman files hold no secrets and match the example course (SWM-190)
+        run: tests/postman/static.sh
+
+      - name: courses tool unit tests (SWM-204, SWM-205, SWM-224)
         run: |
           python -m venv tools/courses/.venv
           tools/courses/.venv/bin/pip install -q -r tools/courses/requirements-dev.txt

@@ -23,7 +23,7 @@ echo "::endgroup::"
 echo "::group::No secrets in the backup"
 umask 077; scratch=$(mktemp -d); trap 'rm -rf "$scratch"' EXIT
 sed -n 's/^[A-Z_]*\(PASSWORD\|TOKEN\)=//p' .env > "$scratch/secrets"
-[ "$(wc -l < "$scratch/secrets")" = 4 ] || fail "expected 4 secrets in .env to look for"
+[ "$(wc -l < "$scratch/secrets")" -ge 4 ] || fail "expected at least 4 secrets in .env to look for"
 # leaks <dir>: files that hold a secret, zips opened (SIS imports are zips)
 leaks() {
   grep -rlaFf "$scratch/secrets" "$1" || true
