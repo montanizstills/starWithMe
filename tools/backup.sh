@@ -13,9 +13,10 @@
 # It is written under a .partial name and renamed only when complete, so a
 # folder named like a timestamp is always a whole backup.
 #
-# .env is never in it, nor are SIS import files (they can hold a password). It does hold student data (names, emails, grades,
-# password hashes), so treat it as private and encrypt copies that leave the
-# machine. Copying it off the machine is SWM-257.
+# .env is never in it, nor are SIS import files (they can hold a password). It
+# does hold student data (names, emails, grades, password hashes), so treat it
+# as private. tools/backup-offsite.sh encrypts it and stores a copy elsewhere
+# (SWM-257).
 #
 # BACKUP_DIR changes where backups go (default: backups/, gitignored).
 set -euo pipefail

@@ -5,6 +5,12 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
 
+# env_get and the off-VM backup's age (SWM-257)
+# shellcheck source=tools/lib/stack.sh
+. tools/lib/stack.sh
+# shellcheck source=tools/lib/offsite.sh
+. tools/lib/offsite.sh
+
 PROJECT=$(docker compose config --format json 2>/dev/null | jq -r .name)
 DB=(docker compose exec -T db psql -U canvas -d canvas_development -tAc)
 CANVAS_URL=${CANVAS_URL:-http://localhost:3000}
@@ -91,6 +97,25 @@ if docker compose exec -T redis true 2>/dev/null; then
   echo "Keys:                    $(docker compose exec -T redis redis-cli dbsize | tr -d '\r')"
 else
   echo "(redis not running; see Services above)"
+fi
+
+# SWM-257: a nightly job that stopped is only noticed if something looks
+section "Off-VM backup"
+if [ -z "$S3_BUCKET" ]; then
+  if [ -n "$(env_get WEB_BIND)" ]; then
+    echo "WARNING: not set up. The only copies of this data are on this machine (infra/aws/README.md)."
+  else
+    echo "(not set up; only staging needs it)"
+  fi
+elif ! age=$(offsite_age daily); then
+  fail "Off-VM backup" "could not read the copies in S3, so their age is unknown"
+elif [ "$age" = none ]; then
+  fail "Off-VM backup" "there is no copy in S3"
+else
+  echo "Newest copy: $((age / 3600))h $((age % 3600 / 60))m old (warns after ${OFFSITE_MAX_HOURS}h)"
+  if [ "$age" -gt $((OFFSITE_MAX_HOURS * 3600)) ]; then
+    fail "Off-VM backup" "the newest copy is $((age / 3600)) hours old. On the VM: journalctl -u swm-backup"
+  fi
 fi
 
 echo
