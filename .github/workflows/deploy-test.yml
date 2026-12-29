@@ -90,6 +90,8 @@ jobs:
         run: |
           student_pw="$(openssl rand -hex 24)"
           echo "::add-mask::$student_pw"
+          # In .env, as on a real machine; the restore check below needs it too
+          printf 'TEST_STUDENT_PASSWORD=%s\n' "$student_pw" >> .env
           # tools/canvas-token.rb: the site admin token (and SIS imports on).
           # Ruby errors go to runner.err (no secrets there) and are shown on failure.
           token="$(docker compose exec -T -e TOKEN_PURPOSE="deploy-test courses apply" web \
@@ -162,6 +164,13 @@ jobs:
           grep -q "Example course applied: 0 change(s)." <<<"$out"
           rm -rf rot
 
+      # SWM-213: back up the real Canvas, restore into a throwaway stack beside it
+      # (the drill), then delete everything and restore onto the empty machine.
+      # The example course, the test student and their quiz result must survive,
+      # and no secret may be in the backup. SWM-257 reuses this check.
+      - name: Back up, drill, wipe and restore (SWM-213)
+        run: tests/local/backup-restore-live.sh 2>&1 | tee restore-drill.log; exit "${PIPESTATUS[0]}"
+
       - name: Stack logs on failure
         if: failure()
         run: docker compose logs --no-color --tail 300 > stack.log 2>&1 || true
@@ -173,6 +182,7 @@ jobs:
           name: deploy-test-output
           path: |
             smoke-runtime.log
+            restore-drill.log
             stack.log
             apply-first.json
             apply-second.json

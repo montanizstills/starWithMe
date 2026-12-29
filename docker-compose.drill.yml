@@ -1,0 +1,10 @@
+# Throwaway stack for the restore drill (SWM-217), always run under its own
+# project name (swm-drill), so it has its own volumes. Localhost only, on ports
+# that do not clash with the real stack. Used by tools/restore-drill.sh.
+services:
+  web:
+    ports: !override
+      - "127.0.0.1:${DRILL_PORT:-3100}:3000"
+  db:
+    ports: !override
+      - "127.0.0.1:${DRILL_DB_PORT:-5442}:5432"

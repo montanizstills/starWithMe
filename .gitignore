@@ -58,3 +58,6 @@ log.txt
 tools/courses/.venv/
 __pycache__/
 .pytest_cache/
+
+## ./start.sh --backup output: student data, never in git (SWM-213)
+/backups/
