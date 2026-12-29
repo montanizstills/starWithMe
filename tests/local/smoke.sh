@@ -112,6 +112,12 @@ static_tests() {
   check "start.sh offers --stage-check (SWM-10)" sh -c "grep -q -- '--stage-check)' start.sh && grep -q 'exec infra/oci/staging-proof.sh' start.sh && test -x infra/oci/staging-proof.sh"
   check "start.sh --stage-check rejects a missing IP" sh -c "./start.sh --stage-check >/dev/null 2>&1; [ \$? = 2 ]"
 
+  # SWM-213: backups hold student data, so they stay out of git and images
+  check "backups/ is gitignored" git check-ignore -q backups/20260101T000000Z/canvas.dump
+  check "backups/ stays out of the Docker build context" grep -qx backups .dockerignore
+  check "start.sh offers --backup, --restore and --restore-drill" \
+    sh -c "./start.sh --help | grep -q -- '--backup' && ./start.sh --help | grep -q -- '--restore <' && ./start.sh --help | grep -q -- '--restore-drill'"
+
   # SWM-39: the outdated Render blueprint is gone (staging is the Oracle VM)
   check "no outdated render.yaml" test ! -e render.yaml
   # SWM-201: only the cloud override hides error details; local keeps them
