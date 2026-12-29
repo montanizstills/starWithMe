@@ -47,7 +47,7 @@ jobs:
       - name: rotate-admin-password with a fake Canvas (SWM-228)
         run: tests/local/rotate-admin-password.test.sh
 
-      - name: courses tool unit tests (SWM-204, SWM-205)
+      - name: courses tool unit tests (SWM-204, SWM-205, SWM-224)
         run: |
           python -m venv tools/courses/.venv
           tools/courses/.venv/bin/pip install -q -r tools/courses/requirements-dev.txt
