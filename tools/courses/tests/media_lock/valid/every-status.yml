@@ -1,0 +1,12 @@
+001-ready:
+  source: heygen
+  status: ready
+  videoId: stub-video-1
+  url: https://media.example.com/001-ready.mp4?v=2
+  generatedAt: "2026-12-28T15:04:05.123Z"
+  contentHash: ca7e46b66c7e32e5e0e28499c8d2277c1eaf892d63a0da48642e965b122d9f9e
+002-pending:
+  status: failed
+  error: HeyGen refused the script (too long)
+003-plain:
+  status: none

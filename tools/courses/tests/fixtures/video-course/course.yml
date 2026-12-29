@@ -1,0 +1,3 @@
+# Test fixture for the video data contract (SWM-220).
+name: Video course
+course_code: VIDEO-101

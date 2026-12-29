@@ -20,8 +20,33 @@ One folder is one Canvas course; the folder name is its SIS id.
 | `NNN-slug.md` | One lesson (a module with its page), in number order. The file name is its id; the first heading is its title and is left out of the page body. Optional front matter: `video: {generate: true}`. |
 | `NNN-slug.quiz.yml` | The lesson's Classic Quiz. Canvas field names. `reviewed: false` quizzes are skipped. |
 | `course.yml` | Optional. `name`, `course_code`, `default_view`, `public_description`, `defaults.quiz` and `sis_users` (test students, enrolled as active students). |
+| `media.lock.yml` | Optional. Generated video data, written only by the video pipeline. See [Videos](#videos). |
 
 The full allow-list is [`src/courses/schema/course-format.schema.json`](src/courses/schema/course-format.schema.json). Unknown fields are errors. Text is Markdown; fenced code becomes `<pre><code>`.
+
+## Videos
+
+The author only asks for a video, with `video: {generate: true}` in the note. Everything generated lives in one `media.lock.yml` per course folder ([SWM-220](https://star-with-me.atlassian.net/browse/SWM-220)), which only the video pipeline writes. The schema is [`src/courses/schema/media-lock.schema.json`](src/courses/schema/media-lock.schema.json).
+
+```yaml
+001-governance:                # the note's file name without .md
+  source: heygen
+  status: ready                # none | pending | ready | failed
+  videoId: abc123
+  url: https://media.example.com/securityx/001-governance.mp4
+  captionsUrl: https://media.example.com/securityx/001-governance.vtt   # optional
+  durationSec: 95              # optional
+  generatedAt: 2026-12-28T15:04:05Z
+  contentHash: <sha256sum of 001-governance.md when the video was made>
+```
+
+- A `ready` entry needs every field above that isn't marked optional. `error` (a short text) is allowed only when `status` is `failed`.
+- `courses apply` puts a player at the top of the page for `ready` entries only. No lock file, or an empty one, means no videos.
+- `courses validate` treats a broken lock file as an error. A note that changed after its video was made (stale), or an entry with no note, is a warning. A stale video is still shown.
+- `url` and `captionsUrl` must keep working. HeyGen's own links are signed and [expire after 7 days](https://docs.heygen.com/reference/video-status), so signed links are errors.
+- Browsers load captions only from the site the page is on: Canvas removes the `crossorigin` attribute that would allow another site. Captions hosted elsewhere won't show.
+
+This is a shared contract: post a breaking-change heads-up before changing it.
 
 ## Environment
 

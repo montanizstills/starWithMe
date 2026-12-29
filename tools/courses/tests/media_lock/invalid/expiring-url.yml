@@ -1,0 +1,8 @@
+# expect: 001-ready.url: a signed link that expires
+001-ready:
+  source: heygen
+  status: ready
+  videoId: stub-video-1
+  url: "https://files.example.com/a.mp4?Expires=1798000000&Signature=stub&Key-Pair-Id=stub"
+  generatedAt: 2026-12-28T15:04:05Z
+  contentHash: ca7e46b66c7e32e5e0e28499c8d2277c1eaf892d63a0da48642e965b122d9f9e

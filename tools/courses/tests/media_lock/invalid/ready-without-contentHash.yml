@@ -1,0 +1,7 @@
+# expect: 001-ready.contentHash: required field is missing
+001-ready:
+  source: heygen
+  status: ready
+  videoId: stub-video-1
+  url: https://media.example.com/a.mp4
+  generatedAt: 2026-12-28T15:04:05Z
