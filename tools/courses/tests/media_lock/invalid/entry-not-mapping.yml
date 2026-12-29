@@ -1,0 +1,2 @@
+# expect: 001-ready: must be a mapping
+001-ready: https://media.example.com/a.mp4

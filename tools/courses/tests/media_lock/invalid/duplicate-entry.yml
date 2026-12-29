@@ -1,0 +1,5 @@
+# expect: line 4: not valid YAML: duplicate key
+001-ready:
+  status: none
+001-ready:
+  status: pending

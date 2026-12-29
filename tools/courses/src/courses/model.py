@@ -4,9 +4,11 @@ One folder = one Canvas course. Each numbered note (NNN-slug.md) is one lesson,
 in number order: its file name is its id and its first heading is its title.
 A lesson's Classic Quiz sits beside it as NNN-slug.quiz.yml. course.yml is
 optional and holds course settings, quiz defaults and the test students.
+media.lock.yml, also optional, holds generated video data (SWM-220, media.py).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from dataclasses import dataclass, field
@@ -17,6 +19,8 @@ from typing import Any
 import yaml
 from jsonschema import Draft202012Validator
 
+from .media import LOCK_FILE, load_lock
+
 NOTE_RE = re.compile(r"^(?P<num>\d+)-(?P<slug>.+)\.md$")
 QUIZ_RE = re.compile(r"^(?P<num>\d+)-(?P<slug>.+)\.quiz\.yml$")
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -26,7 +30,7 @@ FENCE_RE = re.compile(r"^\s*(```|~~~)")
 NUMBER_WIDTH = 3
 
 # Files a course folder may hold that are not lessons and need no warning.
-QUIET_FILES = {"course.yml", "README.md", "media.lock.yml", ".gitignore"}
+QUIET_FILES = {"course.yml", "README.md", LOCK_FILE, ".gitignore"}
 
 
 @dataclass
@@ -63,6 +67,8 @@ class Lesson:
     body: str  # the note's Markdown without its front matter and first heading
     front_matter: dict
     quiz: Quiz | None = None
+    content_hash: str = ""  # sha256 of the note file
+    video: dict | None = None  # its media.lock.yml entry, when ready
 
 
 @dataclass
@@ -284,7 +290,8 @@ def load_course(folder) -> Course:
     for num, name in [(n, name) for n in numbers for name in notes[n]]:
         note_id = name[:-3]
         note_ids.add(note_id)
-        text = (folder / name).read_text(encoding="utf-8")
+        raw = (folder / name).read_bytes()
+        text = raw.decode("utf-8").replace("\r\n", "\n")
         front_text, title, body = split_note(text)
         front = {}
         if front_text is not None:
@@ -300,7 +307,8 @@ def load_course(folder) -> Course:
         if not title:
             issues.append(Issue("error", name, "", "no heading: the note's first heading is the lesson title"))
             title = note_id
-        lesson = Lesson(id=note_id, number=num, file=name, title=title, body=body, front_matter=front)
+        lesson = Lesson(id=note_id, number=num, file=name, title=title, body=body, front_matter=front,
+                        content_hash=hashlib.sha256(raw).hexdigest())
         if note_id in quiz_files:
             lesson.quiz = _load_quiz(folder / quiz_files[note_id], quiz_files[note_id], defaults_quiz, issues)
             if lesson.quiz and not lesson.quiz.reviewed:
@@ -314,6 +322,8 @@ def load_course(folder) -> Course:
             issues.append(Issue("error", qname, "", f"no note {note_id}.md beside this quiz"))
             _load_quiz(folder / qname, qname, defaults_quiz, issues)
 
+    _attach_videos(course, issues)
+
     titles: dict = {}
     for lesson in course.lessons:
         if lesson.quiz:
@@ -321,6 +331,25 @@ def load_course(folder) -> Course:
                 issues.append(Issue("error", lesson.quiz.file, "title", f"duplicate quiz title, also in {titles[lesson.quiz.title]} (quizzes are matched by title)"))
             titles[lesson.quiz.title] = lesson.quiz.file
     return course
+
+
+def _attach_videos(course: Course, issues: list) -> None:
+    path = course.folder / LOCK_FILE
+    if not path.is_file():
+        return
+    entries, problems = load_lock(path)
+    issues.extend(Issue("error", LOCK_FILE, where, message) for where, message in problems)
+    if problems:
+        return
+    lessons = {lesson.id: lesson for lesson in course.lessons}
+    for note_id, entry in entries.items():
+        lesson = lessons.get(note_id)
+        if lesson is None:
+            issues.append(Issue("warning", LOCK_FILE, note_id, f"no note {note_id}.md, so this entry is ignored"))
+        elif entry["status"] == "ready":
+            lesson.video = entry
+            if entry["contentHash"].removeprefix("sha256:") != lesson.content_hash:
+                issues.append(Issue("warning", LOCK_FILE, f"{note_id}.contentHash", f"stale video: {lesson.file} changed after the video was made"))
 
 
 def _load_quiz(path: Path, rel: str, defaults: dict, issues: list):

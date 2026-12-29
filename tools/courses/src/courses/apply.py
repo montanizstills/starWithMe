@@ -166,7 +166,7 @@ class Applier:
 
     def page(self, module: dict, items: list, lesson: Lesson) -> None:
         cid = self.course_id
-        body = render.md_to_html(lesson.body)
+        body = render.video_html(lesson.video) + render.md_to_html(lesson.body)
         item = next((i for i in items if i.get("type") == "Page"), None)
         page = None
         if item is not None:

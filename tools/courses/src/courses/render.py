@@ -35,9 +35,21 @@ def md_plain(text: str) -> str:
     return " ".join(html.unescape(re.sub(r"<[^>]+>", "", md_inline(text))).split())
 
 
+def video_html(video: dict | None) -> str:
+    """The player for a ready media.lock.yml entry (SWM-220). Only tags and
+    attributes that Canvas's sanitizer keeps."""
+    if not video:
+        return ""
+    track = ""
+    if video.get("captionsUrl"):
+        track = f'<track kind="captions" label="Captions" src="{html.escape(video["captionsUrl"])}">'
+    return f'<video controls playsinline width="100%" src="{html.escape(video["url"])}">{track}</video>\n'
+
+
 class _Canon(HTMLParser):
     """Tags and visible text only: attributes, whitespace and entity spelling
-    are ignored, because Canvas rewrites them when it sanitizes HTML."""
+    are ignored, because Canvas rewrites them when it sanitizes HTML. The
+    exception is where a video and its captions load from (SWM-220)."""
 
     IGNORED = {"tbody", "thead", "span"}
 
@@ -46,15 +58,19 @@ class _Canon(HTMLParser):
         self.tokens: list = []
 
     def handle_starttag(self, tag, attrs):
-        if tag not in self.IGNORED:
+        if tag in ("video", "track"):
+            self.tokens.append(f"<{tag} {dict(attrs).get('src') or ''}")
+        elif tag not in self.IGNORED:
             self.tokens.append("<" + tag)
 
     def handle_startendtag(self, tag, attrs):
-        if tag not in self.IGNORED:
+        if tag == "track":  # <track ... /> is <track ...>
+            self.handle_starttag(tag, attrs)
+        elif tag not in self.IGNORED:
             self.tokens.append("<" + tag + "/")
 
     def handle_endtag(self, tag):
-        if tag not in self.IGNORED:
+        if tag not in self.IGNORED and tag != "track":
             self.tokens.append("/" + tag)
 
     def handle_data(self, data):

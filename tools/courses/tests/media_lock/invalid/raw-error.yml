@@ -1,0 +1,4 @@
+# expect: 001-ready.error: must be a short text
+001-ready:
+  status: failed
+  error: {code: 400, message: raw payload}

@@ -112,6 +112,17 @@ jobs:
           else
             echo "::warning::example course not on this branch; student test not run"
           fi
+          # SWM-220: a ready media.lock.yml entry becomes a player that survives
+          # Canvas's sanitizer, and applying again changes nothing.
+          video=tools/courses/tests/fixtures/video-course
+          tools/courses/courses apply "$video" --target local > video-first.json
+          tools/courses/courses apply "$video" --target local > video-second.json
+          jq -e '.changes == []' video-second.json > /dev/null || { echo "second video apply was not 0 changes"; jq .changes video-second.json; exit 1; }
+          curl -fsS -H "Authorization: Bearer $token" \
+            "http://localhost:3000/api/v1/courses/$(jq .course_id video-first.json)/pages/lesson-1-ready-video" \
+            | jq -r .body | tee video-page.html
+          grep -q '<video[^>]*src="https://media.example.com/video-course/001-ready.mp4"' video-page.html
+          grep -q '<track[^>]*src="https://media.example.com/video-course/001-ready.vtt"' video-page.html
 
       # SWM-207: the hook ./start.sh --local runs. It makes its own token into
       # .env, then applies the example course, which is already there: 0 changes.

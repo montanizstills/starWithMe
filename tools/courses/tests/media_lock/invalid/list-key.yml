@@ -1,0 +1,3 @@
+# expect: line 2: not valid YAML
+? [a, b]
+: {status: none}
