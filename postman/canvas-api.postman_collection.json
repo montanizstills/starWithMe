@@ -1,0 +1,752 @@
+{
+  "info": {
+    "_postman_id": "5f0c1c8e-190a-4a57-9b1e-0190c0a57a5e",
+    "name": "Canvas API",
+    "description": "Checks the Canvas API end to end: sign-in, the example course, and a quiz taken and graded.\n\nRun it from a terminal with `tools/postman/run.sh local`, or here: import this file and an environment from `postman/environments/`, fill in the two tokens, and run the whole collection in order (later requests use ids found by earlier ones). See \"Run the API tests\" in the README.\n\nNever export or commit an environment with tokens in it.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Sign in",
+      "description": "Canvas answers, and it lets the right people in.",
+      "item": [
+        {
+          "name": "Canvas is up",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Canvas answers 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health_check",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health_check"
+              ]
+            },
+            "description": "Canvas and its database answer. No token needed.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "A made-up token is refused",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Canvas refuses it with 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/self",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "self"
+              ]
+            },
+            "description": "Guards the sign-in checks below: a wrong token must not work.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "not-a-real-token",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin can sign in with a token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Canvas accepts the admin token\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"The token belongs to an admin\", () => pm.expect(pm.response.json()).to.be.an(\"array\").that.is.not.empty);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/accounts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "accounts"
+              ]
+            },
+            "description": "Only an admin sees accounts, so this proves the token is an admin's."
+          },
+          "response": []
+        },
+        {
+          "name": "Test student can sign in with a token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Canvas accepts the student token\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"The token belongs to the test student\", () => {",
+                  "    pm.expect(pm.response.json().login_id).to.eql(pm.collectionVariables.get(\"studentLogin\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/self/profile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "self",
+                "profile"
+              ]
+            },
+            "description": "The token belongs to the example course's test student, not to an admin.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2. Example course",
+      "description": "The course that `courses apply` puts in Canvas is there, published and open to the student.",
+      "item": [
+        {
+          "name": "Example course exists",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"The course is found\", () => pm.response.to.have.status(200));",
+                  "const course = pm.response.json();",
+                  "pm.collectionVariables.set(\"courseId\", course.id);",
+                  "pm.test(\"The course is published\", () => pm.expect(course.workflow_state).to.eql(\"available\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/courses/sis_course_id:{{courseSisId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "courses",
+                "sis_course_id:{{courseSisId}}"
+              ]
+            },
+            "description": "Finds the course by its folder name (SIS id) and remembers its Canvas id for the requests below."
+          },
+          "response": []
+        },
+        {
+          "name": "Example course lessons are published",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"The modules load\", () => pm.response.to.have.status(200));",
+                  "const modules = pm.response.json();",
+                  "pm.test(\"There is at least one module\", () => pm.expect(modules).to.be.an(\"array\").that.is.not.empty);",
+                  "pm.test(\"Every module and item is published\", () => {",
+                  "    const hidden = modules.flatMap(m => [",
+                  "        ...(m.published ? [] : [m.name]),",
+                  "        ...(m.items || []).filter(i => !i.published).map(i => i.title),",
+                  "    ]);",
+                  "    pm.expect(hidden, \"unpublished\").to.eql([]);",
+                  "    modules.forEach(m => pm.expect(m.items, `items in \"${m.name}\"`).to.be.an(\"array\").that.is.not.empty);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/courses/{{courseId}}/modules?include[]=items&per_page=100",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "courses",
+                "{{courseId}}",
+                "modules"
+              ],
+              "query": [
+                {
+                  "key": "include[]",
+                  "value": "items"
+                },
+                {
+                  "key": "per_page",
+                  "value": "100"
+                }
+              ]
+            },
+            "description": "Every module, and every item in it, is visible to students."
+          },
+          "response": []
+        },
+        {
+          "name": "Test student is enrolled in the example course",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"The student's courses load\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"The example course is one of them\", () => {",
+                  "    pm.expect(pm.response.json().map(c => c.id)).to.include(pm.collectionVariables.get(\"courseId\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/courses?enrollment_state=active&per_page=100",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "courses"
+              ],
+              "query": [
+                {
+                  "key": "enrollment_state",
+                  "value": "active"
+                },
+                {
+                  "key": "per_page",
+                  "value": "100"
+                }
+              ]
+            },
+            "description": "Asked as the student: the course is in their own list.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "3. Example quiz",
+      "description": "The student takes the quiz through the API and Canvas grades it. Each run adds one attempt for the test student; the quiz allows unlimited attempts.",
+      "item": [
+        {
+          "name": "Example course quiz is published",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"The quizzes load\", () => pm.response.to.have.status(200));",
+                  "const quiz = pm.response.json().find(q => q.title === pm.collectionVariables.get(\"quizTitle\"));",
+                  "pm.test(\"The example quiz is there\", () => pm.expect(quiz, \"quiz\").to.be.an(\"object\"));",
+                  "pm.collectionVariables.set(\"quizId\", quiz.id);",
+                  "pm.collectionVariables.set(\"quizAssignmentId\", quiz.assignment_id);",
+                  "pm.collectionVariables.set(\"quizPoints\", quiz.points_possible);",
+                  "pm.test(\"The quiz is published\", () => pm.expect(quiz.published).to.be.true);",
+                  "pm.test(\"The quiz is worth points\", () => pm.expect(quiz.points_possible).to.be.above(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/courses/{{courseId}}/quizzes?per_page=100",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "courses",
+                "{{courseId}}",
+                "quizzes"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "100"
+                }
+              ]
+            },
+            "description": "Finds the quiz by its title and remembers its ids for the requests below."
+          },
+          "response": []
+        },
+        {
+          "name": "Test student cannot read the answer key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Canvas refuses the student\", () => pm.expect(pm.response.code).to.be.oneOf([401, 403]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/courses/{{courseId}}/quizzes/{{quizId}}/questions?per_page=100",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "courses",
+                "{{courseId}}",
+                "quizzes",
+                "{{quizId}}",
+                "questions"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "100"
+                }
+              ]
+            },
+            "description": "The same address the admin reads next must be closed to students.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Every quiz question has a correct answer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"The questions load\", () => pm.response.to.have.status(200));",
+                  "const key = pm.response.json().map(q => {",
+                  "    const correct = q.answers.filter(a => a.weight > 0).map(a => a.id);",
+                  "    return {id: q.id, answer: q.question_type === \"multiple_answers_question\" ? correct : correct[0]};",
+                  "});",
+                  "pm.test(\"Every question has a correct answer\", () => {",
+                  "    pm.expect(key).to.be.an(\"array\").that.is.not.empty;",
+                  "    key.forEach(k => pm.expect([].concat(k.answer)[0], `answer to question ${k.id}`).to.be.a(\"number\"));",
+                  "});",
+                  "pm.collectionVariables.set(\"quizAnswers\", JSON.stringify(key));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/courses/{{courseId}}/quizzes/{{quizId}}/questions?per_page=100",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "courses",
+                "{{courseId}}",
+                "quizzes",
+                "{{quizId}}",
+                "questions"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "100"
+                }
+              ]
+            },
+            "description": "Asked as the admin. Keeps the correct answers so the student can send them below."
+          },
+          "response": []
+        },
+        {
+          "name": "Test student can start the quiz",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"An attempt is open\", () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/courses/{{courseId}}/quizzes/{{quizId}}/submissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "courses",
+                "{{courseId}}",
+                "quizzes",
+                "{{quizId}}",
+                "submissions"
+              ]
+            },
+            "description": "Starts an attempt. Canvas answers 409 when an earlier run left one open; the next request picks that one up.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Test student can see the open attempt",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"The attempt loads\", () => pm.response.to.have.status(200));",
+                  "const attempt = pm.response.json().quiz_submissions[0];",
+                  "pm.test(\"The attempt is not handed in yet\", () => pm.expect(attempt.workflow_state).to.eql(\"untaken\"));",
+                  "pm.collectionVariables.set(\"attemptId\", attempt.id);",
+                  "pm.collectionVariables.set(\"attemptNumber\", attempt.attempt);",
+                  "pm.collectionVariables.set(\"attemptToken\", attempt.validation_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/courses/{{courseId}}/quizzes/{{quizId}}/submission",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "courses",
+                "{{courseId}}",
+                "quizzes",
+                "{{quizId}}",
+                "submission"
+              ]
+            },
+            "description": "Reads the attempt's id and the token Canvas wants with each answer.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Test student can answer the questions",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Canvas saves the answers\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/quiz_submissions/{{attemptId}}/questions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "quiz_submissions",
+                "{{attemptId}}",
+                "questions"
+              ]
+            },
+            "description": "Sends the correct answer to every question.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"attempt\": {{attemptNumber}},\n    \"validation_token\": \"{{attemptToken}}\",\n    \"quiz_questions\": {{quizAnswers}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Test student can hand in the quiz",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Canvas takes the quiz\", () => pm.response.to.have.status(200));",
+                  "const done = pm.response.json().quiz_submissions[0];",
+                  "pm.test(\"The attempt is complete\", () => pm.expect(done.workflow_state).to.eql(\"complete\"));",
+                  "pm.test(\"All correct answers score full marks\", () => pm.expect(done.score).to.eql(pm.collectionVariables.get(\"quizPoints\")));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/courses/{{courseId}}/quizzes/{{quizId}}/submissions/{{attemptId}}/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "courses",
+                "{{courseId}}",
+                "quizzes",
+                "{{quizId}}",
+                "submissions",
+                "{{attemptId}}",
+                "complete"
+              ]
+            },
+            "description": "Hands in the attempt. Canvas grades it on the spot.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"attempt\": {{attemptNumber}},\n    \"validation_token\": \"{{attemptToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Test student's quiz submission is graded",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"The submission loads\", () => pm.response.to.have.status(200));",
+                  "const submission = pm.response.json();",
+                  "pm.test(\"The submission is graded\", () => pm.expect(submission.workflow_state).to.eql(\"graded\"));",
+                  "pm.test(\"The gradebook shows full marks\", () => pm.expect(submission.score).to.eql(pm.collectionVariables.get(\"quizPoints\")));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/courses/{{courseId}}/assignments/{{quizAssignmentId}}/submissions/sis_user_id:{{studentSisId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "courses",
+                "{{courseId}}",
+                "assignments",
+                "{{quizAssignmentId}}",
+                "submissions",
+                "sis_user_id:{{studentSisId}}"
+              ]
+            },
+            "description": "Asked as the admin: the grade reached the gradebook."
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{adminToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "courseSisId",
+      "value": "example-playwright-browser-use"
+    },
+    {
+      "key": "quizTitle",
+      "value": "Check your understanding: browser automation"
+    },
+    {
+      "key": "studentLogin",
+      "value": "ex-pw-101-student"
+    },
+    {
+      "key": "studentSisId",
+      "value": "ex-pw-101-student"
+    }
+  ]
+}
