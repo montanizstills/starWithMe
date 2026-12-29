@@ -98,6 +98,11 @@ trap 'exit 130' INT TERM
 say "Loading the database"
 psql_db postgres -c "drop database if exists $NEW_DB with (force)" -c "create database $NEW_DB template template0" </dev/null 2>/dev/null \
   || die "could not create a database to restore into."
+for role in $(jq -r '.roles[]' "$m"); do
+  psql_db postgres -v role="$role" <<'SQL' || die "could not create the database role $role. The current data was not changed."
+select format('create role %I nologin', :'role') where not exists (select from pg_roles where rolname = :'role') \gexec
+SQL
+done
 dc exec -T db pg_restore -U "$PG_USER" -d "$NEW_DB" --no-owner --exit-on-error < "$src/canvas.dump" \
   || die "pg_restore failed. The current data was not changed."
 for t in $COUNT_TABLES; do

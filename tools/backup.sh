@@ -88,11 +88,14 @@ for t in $COUNT_TABLES; do
 done
 
 pg_version=$(psql_db "$PG_DB" -c 'show server_version' </dev/null)
-jq -n --arg at "$stamp" --argjson epoch "$epoch" --arg ref "$canvas_ref" --arg pg "$pg_version" \
+# Canvas grants rights to roles of its own, and pg_dump leaves roles out. Names
+# only: the restore makes them without a login or password.
+roles=$(psql_db "$PG_DB" -c "select coalesce(json_agg(rolname order by rolname), '[]') from pg_roles where rolname !~ '^pg_' and rolname <> '$PG_USER'" </dev/null)
+jq -n --argjson roles "$roles" --arg at "$stamp" --argjson epoch "$epoch" --arg ref "$canvas_ref" --arg pg "$pg_version" \
   --argjson counts "$counts" \
   --argjson db_bytes "$(bytes "$tmp/canvas.dump")" --arg db_sha "$(sha256 "$tmp/canvas.dump")" \
   --argjson up_bytes "$(bytes "$tmp/uploads.tar.gz")" --arg up_sha "$(sha256 "$tmp/uploads.tar.gz")" \
-  '{format: 1, created_at: $at, created_epoch: $epoch, canvas_ref: $ref, postgres_version: $pg,
+  '{format: 1, created_at: $at, created_epoch: $epoch, canvas_ref: $ref, postgres_version: $pg, roles: $roles,
     files: {"canvas.dump": {bytes: $db_bytes, sha256: $db_sha},
             "uploads.tar.gz": {bytes: $up_bytes, sha256: $up_sha}},
     counts: $counts}' > "$tmp/manifest.json" || die "could not write the manifest."

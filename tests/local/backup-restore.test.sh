@@ -70,8 +70,8 @@ confirm() { # confirm <typed answer> <command>: the command at a real terminal
 
 run docker compose up -d --wait
 t "test stack starts" [ "$rc" = 0 ]
-sql "create extension pg_trgm;
-  create table users(id serial primary key, name text);
+sql "create extension pg_trgm; create role canvas_readonly_user;
+  create table users(id serial primary key, name text); grant select on users to canvas_readonly_user;
   create table pseudonyms(id int); create table courses(id int); create table enrollments(id int);
   create table submissions(id int); create table quiz_submissions(id int, score int); create table attachments(id bigint, context_type text, root_attachment_id bigint);
   insert into attachments values (1, 'Assignment', null), (1234567, 'SisBatch', null), (1234568, 'SisBatch', 1234567);
@@ -148,6 +148,7 @@ docker compose down -v >/dev/null 2>&1
 run ./start.sh --restore "$b" --no-smoke
 t "exits 0 without --force" [ "$rc" = 0 ]
 t "text survives exactly" [ "$(sql "select string_agg(name, '|' order by id) from users" | md5sum)" = "$(printf 'Ana|two\nlines \\. and\ttab|Zoë\n' | md5sum)" ]
+t "Canvas's read-only role keeps its rights" [ "$(sql "select has_table_privilege('canvas_readonly_user', 'users', 'select')")" = t ]
 t "quiz score survives" [ "$(sql 'select score from quiz_submissions')" = 100 ]
 t "uploads survive" [ "$(files)" = dotessay ]
 t "Canvas did not seed the restored database" docker compose exec -T web test ! -e /data/seeded
