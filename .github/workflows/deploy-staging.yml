@@ -82,8 +82,8 @@ jobs:
           git checkout -q --detach "$sha"
           echo "Deploying $ref at $(git rev-parse --short HEAD)"
           test -f .env || { echo "No .env on the VM (SWM-202 step 6)"; exit 1; }
-          echo "Pulling $CANVAS_IMAGE"
-          docker compose -f docker-compose.yml -f docker-compose.cloud.yml pull --quiet web
+          echo "Pulling $CANVAS_IMAGE and heygen-service"
+          docker compose -f docker-compose.yml -f docker-compose.cloud.yml pull --quiet web heygen
           docker compose -f docker-compose.yml -f docker-compose.cloud.yml up -d --remove-orphans
           docker compose -f docker-compose.yml -f docker-compose.cloud.yml ps
           REMOTE

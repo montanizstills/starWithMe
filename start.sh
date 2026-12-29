@@ -7,7 +7,7 @@ usage() {
 Usage: ./start.sh [OPTION]
 
 Options:
-  --local       Run Canvas locally via Docker Compose (Postgres + Redis + web),
+  --local       Run Canvas locally via Docker Compose (Postgres, Redis, web, heygen-service),
                 then add the example course once Canvas is up
   --codespace   Install Canvas inside a GitHub Codespace and start the Rails server
   --test        Run the local smoke tests against the running stack

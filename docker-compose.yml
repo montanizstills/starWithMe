@@ -66,6 +66,23 @@ services:
   redis:
     image: redis:7-alpine
 
+  # HeyGen videos and avatars (SWM-145). Built and published by its own repo,
+  # montanizstills/heygen-service; this stack only pulls it. Set HEYGEN_IMAGE in
+  # .env to run another tag. It keeps no data, so it has no volume (SWM-147).
+  heygen:
+    image: ${HEYGEN_IMAGE:-ghcr.io/montanizstills/heygen-service:latest}
+    # This machine only, also on staging: its calls have no login and can spend
+    # HeyGen credits. Tailscale Serve/Funnel will front it there (SWM-267).
+    ports:
+      - "127.0.0.1:${HEYGEN_HOST_PORT:-8080}:8080"
+    environment:
+      # Optional: without it the service runs, but calls to HeyGen fail (SWM-148)
+      HEYGEN_API_KEY: ${HEYGEN_API_KEY:-}
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 384m
+
 volumes:
   canvas-data:
   canvas-files:
