@@ -2,6 +2,8 @@
 # courses: courses as code for Canvas (SWM-203). Interface: SWM-205 comment.
 #   tools/courses/courses validate <course-folder>
 #   tools/courses/courses apply <course-folder> --target local|staging
+#   tools/courses/courses apply --all [<folder of courses>] --target local|staging
+#   tools/courses/courses delete <course-folder> --target local|staging [--yes]
 # Creates tools/courses/.venv on first use (and again when requirements.txt
 # changes), then runs `python -m courses` from tools/courses/src. Needs Python 3.11+.
 set -uo pipefail
