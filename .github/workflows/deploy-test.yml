@@ -45,8 +45,6 @@ jobs:
             echo "POSTGRES_PASSWORD=$db_pw"
             echo "CANVAS_ADMIN_EMAIL=ci-admin@example.test"
             echo "CANVAS_ADMIN_PASSWORD=$admin_pw"
-            # TEMPORARY: until heygen-service PR 4 is merged and "latest" exists (SWM-145)
-            echo "HEYGEN_IMAGE=ghcr.io/montanizstills/heygen-service:pr-4"
           } > .env
 
       # SWM-30, SWM-229
