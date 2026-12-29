@@ -51,10 +51,14 @@ log.txt
 
 ## Local secrets (never commit)
 .env
-# tools/rotate-admin-password.sh's scratch copy of .env
+# scratch copies of .env (tools/rotate-admin-password.sh, tools/postman/run.sh)
 .env.rotate.*
+.env.postman.*
 
 ## courses tool (tools/courses): its virtualenv and Python caches
 tools/courses/.venv/
 __pycache__/
 .pytest_cache/
+
+## Postman API tests: the last run's report (tools/postman/run.sh)
+postman/results/
