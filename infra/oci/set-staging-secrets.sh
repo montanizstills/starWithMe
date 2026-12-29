@@ -11,11 +11,20 @@
 #   TEST_STUDENT_PASSWORD a new random password
 #   TS_OAUTH_CLIENT_ID    you paste it at gh's hidden prompt
 #   TS_OAUTH_SECRET       you paste it at gh's hidden prompt
+# For the private courses repo (SWM-233), add --courses-repo. It gets the same
+# secrets as repository secrets, because GitHub Free has no environment secrets
+# in private repos, and no TEST_STUDENT_PASSWORD, which its courses don't use yet.
 # Secrets that already exist are skipped. Works with macOS's bash 3.2.
 set -euo pipefail
 
 REPO=montanizstills/starWithMe
-ENV=staging
+SCOPE=(--env staging)
+if [ "${2:-}" = --courses-repo ]; then
+  REPO=montanizstills/starwithme-courses
+  SCOPE=(--app actions)
+elif [ -n "${2:-}" ]; then
+  echo "Unknown option: $2" >&2; exit 1
+fi
 TARGET=${1:-}
 [ -n "$TARGET" ] || { echo "Usage: ... ubuntu@<VM public IP>" >&2; exit 1; }
 
@@ -27,17 +36,19 @@ SSH_OPTS=(-o ConnectTimeout=15)
 command -v gh >/dev/null || { echo "Install the GitHub CLI first: brew install gh" >&2; exit 1; }
 gh auth status -h github.com >/dev/null 2>&1 || { echo "Sign in first: gh auth login" >&2; exit 1; }
 
-echo "== Making sure the environment '$ENV' exists"
-gh api -X PUT "repos/$REPO/environments/$ENV" >/dev/null
+if [ "${SCOPE[0]}" = --env ]; then
+  echo "== Making sure the environment 'staging' exists"
+  gh api -X PUT "repos/$REPO/environments/staging" >/dev/null
+fi
 
-existing=$(gh secret list -R "$REPO" --env "$ENV" --json name -q '.[].name' 2>/dev/null || true)
+existing=$(gh secret list -R "$REPO" "${SCOPE[@]}" --json name -q '.[].name' 2>/dev/null || true)
 has() { printf '%s\n' "$existing" | grep -qx "$1"; }
 
 if has STAGING_HOST; then echo "-- STAGING_HOST already set"; else
   echo "== STAGING_HOST: asking the VM for its Tailscale IP"
   ts_ip=$(ssh "${SSH_OPTS[@]}" "$TARGET" 'tailscale ip -4 | head -1')
   [ -n "$ts_ip" ] || { echo "The VM has no Tailscale IP yet." >&2; exit 1; }
-  printf '%s' "$ts_ip" | gh secret set STAGING_HOST -R "$REPO" --env "$ENV"
+  printf '%s' "$ts_ip" | gh secret set STAGING_HOST -R "$REPO" "${SCOPE[@]}"
 fi
 
 if has STAGING_SSH_KEY; then echo "-- STAGING_SSH_KEY already set"; else
@@ -48,21 +59,21 @@ if has STAGING_SSH_KEY; then echo "-- STAGING_SSH_KEY already set"; else
   fi
   echo "== Adding its public half to the VM's authorized_keys"
   ssh "${SSH_OPTS[@]}" "$TARGET" 'umask 077; mkdir -p ~/.ssh; k=$(cat); grep -qxF "$k" ~/.ssh/authorized_keys 2>/dev/null || echo "$k" >> ~/.ssh/authorized_keys' < "$ci_key.pub"
-  gh secret set STAGING_SSH_KEY -R "$REPO" --env "$ENV" < "$ci_key"
+  gh secret set STAGING_SSH_KEY -R "$REPO" "${SCOPE[@]}" < "$ci_key"
 fi
 
-if has TEST_STUDENT_PASSWORD; then echo "-- TEST_STUDENT_PASSWORD already set"; else
+if [ "${SCOPE[0]}" != --env ]; then :; elif has TEST_STUDENT_PASSWORD; then echo "-- TEST_STUDENT_PASSWORD already set"; else
   echo "== TEST_STUDENT_PASSWORD: new random value"
-  openssl rand -hex 16 | tr -d '\n' | gh secret set TEST_STUDENT_PASSWORD -R "$REPO" --env "$ENV"
+  openssl rand -hex 16 | tr -d '\n' | gh secret set TEST_STUDENT_PASSWORD -R "$REPO" "${SCOPE[@]}"
 fi
 
 for name in TS_OAUTH_CLIENT_ID TS_OAUTH_SECRET; do
   if has "$name"; then echo "-- $name already set"; else
     echo "== $name: paste it from the Tailscale admin console (input is hidden)"
-    gh secret set "$name" -R "$REPO" --env "$ENV"
+    gh secret set "$name" -R "$REPO" "${SCOPE[@]}"
   fi
 done
 
 echo
-echo "== Secrets in '$ENV' (names only; paste this into the Jira card):"
-gh secret list -R "$REPO" --env "$ENV"
+echo "== Secrets in $REPO (names only; paste this into the Jira card):"
+gh secret list -R "$REPO" "${SCOPE[@]}"

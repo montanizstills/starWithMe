@@ -77,6 +77,14 @@ It finds your key at `~/.ssh/swm-oracle` or `~/.ssh/swm_oracle` (or set `SSH_KEY
 
 > **Rebuilding the VM:** `STAGING_HOST` and `STAGING_SSH_KEY` already exist from the old VM, so the script skips them, but the new VM has a new Tailscale IP and doesn't have the CI key. Delete those two first (`gh secret delete STAGING_HOST --env staging -R montanizstills/starWithMe`, the same for `STAGING_SSH_KEY`), then run step 5 again. Changing secrets needs the human's OK (C5).
 
+The private [courses repo](https://github.com/montanizstills/starwithme-courses) loads its courses with the same `inject-course` workflow, so it needs its own copy of the same secrets, without `TEST_STUDENT_PASSWORD` (SWM-233). Add `--courses-repo`:
+
+```
+bash <(curl -fsSL $R/set-staging-secrets.sh) ubuntu@<public IP> --courses-repo
+```
+
+After a rebuild, delete and set `STAGING_HOST` and `STAGING_SSH_KEY` there too.
+
 **6. Deploy and test** (on the VM):
 
 ```

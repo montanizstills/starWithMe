@@ -59,6 +59,9 @@ jobs:
           tools/courses/.venv/bin/pip install -q -r tools/courses/requirements-dev.txt
           tools/courses/.venv/bin/python -m pytest -q tools/courses/tests
 
+      - name: The private courses repo's way into staging (SWM-233)
+        run: PYTHON=tools/courses/.venv/bin/python tests/infra/courses-repo-staging.sh
+
       - name: Validate every course folder
         run: |
           for d in courses/*/ tools/courses/tests/fixtures/*/; do
