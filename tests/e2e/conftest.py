@@ -9,12 +9,16 @@ with the answer key from the course files and must score full marks.
   COURSE_DIR                course folder (default courses/example-playwright-browser-use)
 """
 import os
-import re
 from pathlib import Path
 
 import pytest
 import yaml
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page
+
+from pages.login_page import LoginPage
+
+# Step definitions for tests/features/*.feature (SWM-231).
+pytest_plugins = ["steps.student_steps"]
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -45,16 +49,10 @@ def log_in(page: Page, base_url: str, login: str) -> None:
     # This is a release gate, so a missing password fails instead of skipping.
     if not password:
         pytest.fail("set TEST_STUDENT_PASSWORD")
-    page.goto("/login/canvas")
-    form = page.locator("#login_form")
-    # Canvas labels the login_id field "Email" even for users without one.
-    form.get_by_label("Email").fill(login)
-    form.get_by_label("Password").fill(password)
-    form.get_by_role("button", name="Log In").click()
-    # Canvas lands on the dashboard, sometimes with a query such as ?login_success=1.
-    expect(page, "login failed: check the test student's login and password").to_have_url(
-        re.compile("^" + re.escape(base_url) + r"/(\?.*)?$")
-    )
+    login_page = LoginPage(page, base_url)
+    login_page.open()
+    login_page.log_in(login, password)
+    login_page.expect_logged_in()
 
 
 @pytest.fixture(scope="session")
@@ -70,7 +68,6 @@ def student_state(browser, base_url, course, tmp_path_factory):
 
 
 @pytest.fixture
-def student_page(browser, base_url, student_state):
-    context = browser.new_context(base_url=base_url, storage_state=student_state)
-    yield context.new_page()
-    context.close()
+def student_page(new_context, student_state):
+    # new_context (pytest-playwright) is what saves the screenshot on failure.
+    return new_context(storage_state=student_state).new_page()

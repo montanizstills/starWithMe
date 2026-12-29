@@ -1,5 +1,7 @@
 # Same Playwright pins as the example course exercises (SWM-198).
 playwright==1.64.1
 pytest-playwright==0.10.0
+# Runs tests/features/*.feature. OK'd by the human for SWM-231.
+pytest-bdd==9.0.1
 # Reads the quiz answer key from the course files. New dependency: needs the human's OK.
 PyYAML==6.0.2
