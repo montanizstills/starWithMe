@@ -13,7 +13,7 @@ from __future__ import annotations
 import sys
 
 from . import render
-from .canvas import Canvas, NotFound
+from .canvas import Canvas, CanvasError, NotFound
 from .model import Course, Lesson, Quiz
 from .sis import build_zip, run_import
 
@@ -22,6 +22,11 @@ COURSE_FIELDS = ("name", "course_code", "default_view", "public_description")
 
 def log(msg: str) -> None:
     print(msg, file=sys.stderr)
+
+
+def find_deleted(canvas: Canvas, sis_id: str):
+    course = canvas.get_or_none(f"/api/v1/courses/sis_course_id:{sis_id}", {"include[]": "all_courses"})
+    return course if course and course.get("workflow_state") == "deleted" else None
 
 
 class Applier:
@@ -76,7 +81,7 @@ class Applier:
     def structure(self) -> None:
         course = self.course
         sis = course.sis_id
-        existing = self.c.get_or_none(f"/api/v1/courses/sis_course_id:{sis}")
+        existing = self.c.get_or_none(f"/api/v1/courses/sis_course_id:{sis}") or self.undelete()
         users = {}
         for u in course.sis_users:
             users[u["user_id"]] = self.c.get_or_none(f"/api/v1/users/sis_user_id:{u['user_id']}")
@@ -124,6 +129,19 @@ class Applier:
                 self.change("create", "enrollment", f"{e['user_id']}@{sis}", rows[0]["id"] if rows else None)
         self.course_id = existing["id"]
         self.course_created = bool(course_rows)
+
+    def undelete(self):
+        """A deleted Canvas course keeps its SIS id, and SIS Import won't bring
+        it back (Canvas marks its state as edited by hand), so do that here.
+        Returns the course, or None when Canvas never had it."""
+        gone = find_deleted(self.c, self.course.sis_id)
+        if gone is None:
+            return None
+        if not gone.get("sis_import_id"):
+            raise CanvasError(f"SIS id {self.course.sis_id} belongs to deleted course {gone['id']}, which this tool didn't create; clear that course's SIS id first")
+        log(f"course {self.course.sis_id} was deleted; bringing it back")
+        self.c.put(f"/api/v1/courses/{gone['id']}", {"course": {"event": "undelete"}})
+        return self.c.get(f"/api/v1/courses/{gone['id']}")
 
     def course_settings(self) -> None:
         current = self.c.get(f"/api/v1/courses/{self.course_id}", {"include[]": ["public_description"]})

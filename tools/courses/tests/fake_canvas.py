@@ -124,6 +124,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, u) if u else self._send(404, {"errors": [{"message": "not found"}]})
         if r := m(r"/api/v1/courses/sis_course_id:(.+)", path):
             c = next((c for c in st.courses.values() if c["sis_course_id"] == r.group(1)), None)
+            if c and c["workflow_state"] == "deleted" and "all_courses" not in q.get("include[]", []):
+                c = None
             return self._send(200, c) if c else self._send(404, {"errors": [{"message": "not found"}]})
         if r := m(r"/api/v1/accounts/(\d+)/sis_imports", path):
             if method == "POST":
@@ -143,6 +145,17 @@ class Handler(BaseHTTPRequestHandler):
         if course is None:
             return self._send(404, {"errors": [{"message": "no course"}]})
         if rest == "":
+            if method == "DELETE":
+                if q.get("event") != ["delete"]:
+                    return self._send(400, {"message": 'Only "delete" and "conclude" events are allowed.'})
+                # Like Canvas: a soft delete that keeps the SIS id and ends every enrollment
+                course["workflow_state"] = "deleted"
+                for e in st.enrollments:
+                    if e["course_id"] == cid:
+                        e["enrollment_state"] = "deleted"
+                return self._send(200, {"delete": True})
+            if method == "GET" and course["workflow_state"] == "deleted":
+                return self._send(404, {"errors": [{"message": "deleted"}]})
             if method == "PUT":
                 c = body["course"]
                 for k in ("name", "course_code", "default_view", "public_description"):
@@ -150,6 +163,8 @@ class Handler(BaseHTTPRequestHandler):
                         course[k] = c[k]
                 if c.get("event") == "offer":
                     course["workflow_state"] = "available"
+                if c.get("event") == "undelete":
+                    course["workflow_state"] = "claimed"
             return self._send(200, course)
         if rest == "/enrollments":
             uid = int(q.get("user_id", ["0"])[0])
@@ -272,10 +287,13 @@ class Handler(BaseHTTPRequestHandler):
         def rows(name):
             return list(csv.DictReader(io.StringIO(z.read(name).decode()))) if name in names else []
 
+        jid = st.nid()
         for c in rows("courses.csv"):
+            if any(x["sis_course_id"] == c["course_id"] for x in st.courses.values()):
+                continue  # Canvas matches deleted courses too, but leaves a hand-deleted one deleted
             cid = st.nid()
             st.courses[cid] = {"id": cid, "sis_course_id": c["course_id"], "name": c["long_name"], "course_code": c["short_name"],
-                               "workflow_state": "unpublished", "default_view": "modules", "public_description": None}
+                               "workflow_state": "unpublished", "default_view": "modules", "public_description": None, "sis_import_id": jid}
         for u in rows("users.csv"):
             existing = st.users.get(u["user_id"])
             uid = existing["id"] if existing else st.nid()
@@ -285,7 +303,6 @@ class Handler(BaseHTTPRequestHandler):
             course = next(c for c in st.courses.values() if c["sis_course_id"] == e["course_id"])
             user = st.users[e["user_id"]]
             st.enrollments.append({"id": st.nid(), "course_id": course["id"], "user_id": user["id"], "type": "StudentEnrollment", "enrollment_state": e["status"]})
-        jid = st.nid()
         st.imports[jid] = {"id": jid, "workflow_state": "created", "polls": 0}
         return self._send(200, st.imports[jid])
 
