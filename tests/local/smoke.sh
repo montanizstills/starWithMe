@@ -47,10 +47,10 @@ static_tests() {
 
   local services
   services="$(dc config --services 2>/dev/null | sort | tr '\n' ' ')"
-  if [ "$services" = "db jobs redis web " ]; then
-    pass "compose services are db, jobs, redis, web"
+  if [ "$services" = "db heygen jobs redis web " ]; then
+    pass "compose services are db, heygen, jobs, redis, web"
   else
-    fail "compose services are db, jobs, redis, web" "got: $services"
+    fail "compose services are db, heygen, jobs, redis, web" "got: $services"
   fi
 
   if dc config --format json 2>/dev/null | tr -d ' \n' | grep -q '"command":\["jobs"\]'; then
@@ -59,18 +59,34 @@ static_tests() {
     fail "jobs service runs entrypoint in jobs mode"
   fi
 
-  # Staging override (SWM-222): only web publishes, and only on WEB_BIND (never 0.0.0.0)
+  # Staging override (SWM-222): web publishes only on WEB_BIND, heygen only on
+  # the VM itself whatever WEB_BIND is, and nothing on 0.0.0.0
   local cloud
-  cloud="$(dc -f docker-compose.yml -f docker-compose.cloud.yml config --format json 2>/dev/null)"
-  if [ "$(jq -c '[.services[] | .ports[]? | .host_ip // "0.0.0.0"]' <<<"$cloud")" = '["127.0.0.1"]' ]; then
-    pass "cloud override publishes only web, on 127.0.0.1 by default"
+  cloud="$(WEB_BIND=100.64.0.1 dc -f docker-compose.yml -f docker-compose.cloud.yml config --format json 2>/dev/null)"
+  if [ "$(jq -c '[.services | to_entries[] | .key as $s | .value.ports[]? | "\($s) \(.host_ip // "0.0.0.0")"] | sort' <<<"$cloud")" = '["heygen 127.0.0.1","web 100.64.0.1"]' ]; then
+    pass "cloud override publishes only web (on WEB_BIND) and heygen (on 127.0.0.1)"
   else
-    fail "cloud override publishes only web, on 127.0.0.1 by default" "$(jq -c '[.services | to_entries[] | {(.key): [.value.ports[]? | .host_ip // "0.0.0.0"]}]' <<<"$cloud")"
+    fail "cloud override publishes only web (on WEB_BIND) and heygen (on 127.0.0.1)" "$(jq -c '[.services | to_entries[] | {(.key): [.value.ports[]? | .host_ip // "0.0.0.0"]}]' <<<"$cloud")"
   fi
   if [ "$(jq -r '[.services.web, .services.jobs | .environment.SHOW_PRODUCTION_ERRORS] | join(",")' <<<"$cloud")" = "true,true" ]; then
     pass "cloud override hides error details (SHOW_PRODUCTION_ERRORS)"
   else
     fail "cloud override hides error details (SHOW_PRODUCTION_ERRORS)"
+  fi
+
+  # heygen-service (SWM-145): a pulled image, reachable from this machine only.
+  # SWM-147: stateless, so no volume and no database settings.
+  local heygen
+  heygen="$(HEYGEN_API_KEY='' dc -f docker-compose.yml config --format json 2>/dev/null | jq -c .services.heygen)"
+  if [ "$(jq -c '[(.image | startswith("ghcr.io/montanizstills/heygen-service")), .build, [.ports[].host_ip]]' <<<"$heygen")" = '[true,null,["127.0.0.1"]]' ]; then
+    pass "heygen pulls its image and listens on 127.0.0.1 only"
+  else
+    fail "heygen pulls its image and listens on 127.0.0.1 only" "$heygen"
+  fi
+  if [ "$(jq -c '[.volumes, .environment]' <<<"$heygen")" = '[null,{"HEYGEN_API_KEY":""}]' ]; then
+    pass "heygen has no volume or database, and its key comes only from .env"
+  else
+    fail "heygen has no volume or database, and its key comes only from .env"
   fi
 
   # Prebuilt image (SWM-229): Canvas is compiled at build time, never at start
@@ -89,7 +105,7 @@ static_tests() {
   check "start.sh --local adds the example course in the background" grep -q '^ *tools/apply-example-course.sh &$' start.sh
   check ".dockerignore keeps .env and .git out of builds" \
     sh -c "grep -qx '.env\*' .dockerignore && grep -qx '!.env.example' .dockerignore && grep -qx '.git' .dockerignore"
-  check ".env.example has no secret values" sh -c "! grep -Eq '^(POSTGRES_PASSWORD|CANVAS_ADMIN_PASSWORD)=.+' .env.example"
+  check ".env.example has no secret values" sh -c "! grep -Eq '^(POSTGRES_PASSWORD|CANVAS_ADMIN_PASSWORD|HEYGEN_API_KEY)=.+' .env.example"
   check "compose takes passwords only from env" sh -c "! grep -Eq '(POSTGRES_PASSWORD|ADMIN_PASSWORD): [^\$]' docker-compose.yml"
   check "database.yml password comes from env" grep -q 'password: <%= ENV.fetch("DB_PASSWORD") %>' Dockerfile
   check "start.sh offers --status" grep -q -- '--status)' start.sh
@@ -166,7 +182,7 @@ runtime_tests() {
   section "Runtime: running stack"
 
   local svc
-  for svc in web jobs db redis; do
+  for svc in web jobs db redis heygen; do
     if [ "$(dc ps --status running --services 2>/dev/null | grep -cx "$svc")" = 1 ]; then
       pass "$svc is running"
     else
@@ -174,6 +190,17 @@ runtime_tests() {
     fi
   done
   check "db is healthy" sh -c "docker compose ps db --format '{{.Health}}' | grep -qx healthy"
+
+  # SWM-145: the container's own healthcheck, and its /health from this machine
+  check "heygen is healthy" sh -c "docker compose ps heygen --format '{{.Health}}' | grep -qx healthy"
+  local heygen_addr heygen_code
+  heygen_addr="$(dc port heygen 8080 2>/dev/null)"
+  heygen_code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://$heygen_addr/health")"
+  if [[ "$heygen_addr" == 127.0.0.1:* ]] && [ "$heygen_code" = 200 ]; then
+    pass "heygen answers /health on this machine only ($heygen_addr)"
+  else
+    fail "heygen answers /health on this machine only" "HTTP $heygen_code at ${heygen_addr:-no published port}"
+  fi
 
   local db_port
   db_port="$(dc port db 5432 2>/dev/null)"
@@ -236,6 +263,12 @@ runtime_tests() {
     pass "./start.sh --status reports OK"
   else
     fail "./start.sh --status reports OK" "$(grep '^Overall:' <<<"$status_out")"
+  fi
+  # SWM-146: heygen's rows in the Services and the footprint (CPU, memory) tables
+  if grep -Eq '^heygen +running +healthy' <<<"$status_out" && grep -Eq 'heygen-[0-9]+ +[0-9.]+% .*MiB' <<<"$status_out"; then
+    pass "--status lists heygen as healthy, with its CPU and memory"
+  else
+    fail "--status lists heygen as healthy, with its CPU and memory" "$(grep heygen <<<"$status_out" | head -3)"
   fi
 
   if dc exec -T jobs bundle plugin list 2>/dev/null | grep -q bundler-multilock; then

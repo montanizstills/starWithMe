@@ -53,8 +53,8 @@ case "$cmd" in
     [[ "$tag" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Unsafe image tag: $tag" >&2; exit 1; }
     checkout "$ref"
     export CANVAS_IMAGE="ghcr.io/montanizstills/starwithme-canvas:$tag"
-    echo "== Pulling $CANVAS_IMAGE"
-    "${COMPOSE[@]}" pull web
+    echo "== Pulling $CANVAS_IMAGE and heygen-service"
+    "${COMPOSE[@]}" pull web heygen
     echo "== Starting the stack"
     "${COMPOSE[@]}" up -d --remove-orphans
     "${COMPOSE[@]}" ps

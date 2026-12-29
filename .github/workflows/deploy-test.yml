@@ -82,6 +82,10 @@ jobs:
       - name: Smoke tests
         run: tests/local/smoke.sh runtime 2>&1 | tee smoke-runtime.log; exit "${PIPESTATUS[0]}"
 
+      # SWM-146: every service's CPU, memory and image size, in the run's log
+      - name: Footprint of the full stack (SWM-146)
+        run: ./start.sh --status
+
       # SWM-205: courses apply against the real Canvas. The first run creates
       # the course, test student, modules, pages and quiz; the second must
       # report 0 changes. live_check.py then checks publishing, <pre> code and

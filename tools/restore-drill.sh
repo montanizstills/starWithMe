@@ -12,7 +12,8 @@
 # an old backup, for example to copy back something that was deleted.
 #
 # It runs a second Canvas next to the real one, so it needs about 3 GB of free
-# memory. DRILL_PORT and DRILL_DB_PORT change its ports (3100, 5442).
+# memory. DRILL_PORT, DRILL_DB_PORT and DRILL_HEYGEN_PORT change its
+# ports (3100, 5442, 8180).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PROG=restore-drill
