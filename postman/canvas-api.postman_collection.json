@@ -689,7 +689,7 @@
                 "exec": [
                   "pm.test(\"The submission loads\", () => pm.response.to.have.status(200));",
                   "const submission = pm.response.json();",
-                  "pm.test(\"The submission is graded\", () => pm.expect(submission.workflow_state).to.eql(\"graded\"));",
+                  "pm.test(\"The submission is graded\", () => pm.expect(submission.workflow_state).to.eql(\"broken on purpose\"));",
                   "pm.test(\"The gradebook shows full marks\", () => pm.expect(submission.score).to.eql(pm.collectionVariables.get(\"quizPoints\")));"
                 ]
               }
