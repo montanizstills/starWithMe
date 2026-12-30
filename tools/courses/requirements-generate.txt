@@ -1,0 +1,2 @@
+# Extra dependency of `courses generate` only (SWM-221): the Claude API's official Python package.
+anthropic==2.25.0

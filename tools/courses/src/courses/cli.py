@@ -2,12 +2,15 @@
 courses apply <folder> --target local|staging
 courses apply --all [<folder of courses>] --target local|staging
 courses delete <folder> --target local|staging [--yes]
+courses generate <folder> [--only 001] [--dry-run] [--yes]
 
 stdout carries exactly one JSON object; progress and errors go to stderr.
 Exit codes (SWM-205): 0 success, 1 validation error (Canvas not called),
 2 configuration error (missing variable, Canvas unreachable, token refused),
 3 Canvas rejected part of the work (rerunning is safe), 4 delete refused
-(not confirmed, or not a course this tool created; SWM-224).
+(not confirmed, or not a course this tool created; SWM-224). generate (SWM-221)
+uses the same codes: 2 = no key, or the Claude API failed; 3 = some notes got no
+quiz (rerunning is safe); 4 = not confirmed.
 """
 from __future__ import annotations
 
@@ -193,6 +196,70 @@ def cmd_delete(args) -> int:
         return 3
 
 
+def cmd_generate(args) -> int:
+    from . import claude_writer, generate as g
+
+    course = load_course(args.folder)
+    if course.errors:
+        for issue in course.errors:
+            print(issue, file=sys.stderr)
+        print(f"invalid: {len(course.errors)} error(s); nothing was generated", file=sys.stderr)
+        return 1
+    lessons = course.lessons
+    if args.only:
+        unknown = [o for o in args.only if not any(o in (l.id, l.id[:3]) for l in lessons)]
+        if unknown:
+            print(f"error: no lesson {', '.join(unknown)} in {course.sis_id}", file=sys.stderr)
+            return 1
+        lessons = [l for l in lessons if l.id in args.only or l.id[:3] in args.only]
+
+    results = {l.id: {"id": l.id, "status": g.status_of(l)} for l in lessons}
+    todo = [l for l in lessons if results[l.id]["status"] in (g.NEW, g.CHANGED)]
+    for r in results.values():
+        note = "; its note changed after the review, so check it by hand" if r["status"] == g.STALE else ""
+        print(f"{r['status']}: {r['id']}{note}", file=sys.stderr)
+
+    writer, error = None, None
+
+    def finish(code: int) -> int:
+        report = {"course": course.sis_id, "model": claude_writer.MODEL, "lessons": list(results.values()),
+                  "usage": {"input_tokens": writer.input_tokens, "output_tokens": writer.output_tokens,
+                            "estimated_usd": round(writer.usd, 4)} if writer else None}
+        emit({**report, "error": error} if error else report)
+        return code
+
+    if not todo:
+        print("nothing to generate; the Claude API was not called", file=sys.stderr)
+        return finish(0)
+    likely, most = claude_writer.estimate_usd([(course.folder / l.file).read_text(encoding="utf-8") for l in todo])
+    cost = f"{len(todo)} quiz(zes) with {claude_writer.MODEL}: about ${likely:.2f}, at most about ${most:.2f}"
+    print(cost, file=sys.stderr)
+    if args.dry_run:
+        print("dry run; the Claude API was not called", file=sys.stderr)
+        return finish(0)
+
+    try:
+        writer = claude_writer.ClaudeWriter(os.environ)
+        if not args.yes:
+            print("Spend this on the Claude API? [y/N] ", end="", file=sys.stderr, flush=True)
+            if sys.stdin.readline().strip().lower() not in ("y", "yes"):
+                print("\nrefused: not confirmed (answer y, or pass --yes). The Claude API was not called.", file=sys.stderr)
+                return 4
+        for lesson in todo:  # each file is saved at once, so a stopped run loses nothing
+            result = results[lesson.id]
+            try:
+                result.update(status=g.WRITTEN, **g.write_quiz(course, lesson, writer))
+            except g.QuizError as e:
+                result.update(status=g.FAILED, reason=str(e))
+            print(f"{result['status']}: {lesson.id}" + (f": {result['reason']}" if "reason" in result else ""), file=sys.stderr)
+    except ConfigError as e:
+        error = redact(e)
+        print(f"error: {error}", file=sys.stderr)
+        return finish(2)
+    print(f"used about ${writer.usd:.2f}. Review each new quiz, then set reviewed: true in it", file=sys.stderr)
+    return finish(3 if any(r["status"] == g.FAILED for r in results.values()) else 0)
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="courses", description="Courses as code for Canvas (SWM-203).")
     sub = p.add_subparsers(dest="command", required=True)
@@ -211,6 +278,12 @@ def main(argv=None) -> int:
     d.add_argument("--target", choices=["local", "staging"], required=True)
     d.add_argument("--yes", action="store_true", help="don't ask for confirmation")
     d.set_defaults(func=cmd_delete)
+    g = sub.add_parser("generate", help="write a quiz for each new or changed note, for a person to review; costs money (SWM-221)")
+    g.add_argument("folder")
+    g.add_argument("--only", action="append", metavar="NNN", help="just this lesson (001 or its full id); can be repeated")
+    g.add_argument("--dry-run", action="store_true", help="show what would be generated and its cost, without calling the Claude API")
+    g.add_argument("--yes", action="store_true", help="don't ask before spending")
+    g.set_defaults(func=cmd_generate)
     args = p.parse_args(argv)
     if args.command == "apply" and not args.folder and not args.all:
         a.error("give a course folder, or --all")

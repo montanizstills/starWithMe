@@ -4,6 +4,7 @@
 #   tools/courses/courses apply <course-folder> --target local|staging
 #   tools/courses/courses apply --all [<folder of courses>] --target local|staging
 #   tools/courses/courses delete <course-folder> --target local|staging [--yes]
+#   tools/courses/courses generate <course-folder> [--only 001] [--dry-run] [--yes]
 # Creates tools/courses/.venv on first use (and again when requirements.txt
 # changes), then runs `python -m courses` from tools/courses/src. Needs Python 3.11+.
 set -uo pipefail
@@ -19,12 +20,18 @@ done
 [ -n "$py" ] || { echo "courses: needs Python 3.11 or newer" >&2; exit 2; }
 
 hash_file() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -c1-64; }
-want="$(hash_file "$here/requirements.txt")"
-if [ ! -x "$venv/bin/python" ] || [ "$(cat "$venv/.requirements.sha256" 2>/dev/null)" != "$want" ]; then
-  echo "courses: setting up $venv" >&2
-  { "$py" -m venv "$venv" && "$venv/bin/pip" install -q --disable-pip-version-check -r "$here/requirements.txt"; } >&2 \
+# setup <requirements file>: installs it when it changed since the last time
+setup() {
+  local want stamp="$venv/.${1%.txt}.sha256"
+  want="$(hash_file "$here/$1")"
+  [ -x "$venv/bin/python" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$want" ] && return
+  echo "courses: setting up $venv ($1)" >&2
+  { "$py" -m venv "$venv" && "$venv/bin/pip" install -q --disable-pip-version-check -r "$here/$1"; } >&2 \
     || { echo "courses: could not set up $venv" >&2; exit 2; }
-  echo "$want" > "$venv/.requirements.sha256"
-fi
+  echo "$want" > "$stamp"
+}
+setup requirements.txt
+# Only generate talks to the Claude API, so the other commands don't install its package
+if [ "${1:-}" = generate ]; then setup requirements-generate.txt; fi
 
 PYTHONPATH="$here/src${PYTHONPATH:+:$PYTHONPATH}" exec "$venv/bin/python" -m courses "$@"
