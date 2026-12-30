@@ -7,7 +7,11 @@
 #
 # It asks for the private encryption key (Bitwarden, "SWM / staging backup key",
 # the line that starts with AGE-SECRET-KEY-1). The key is not shown and not
-# saved. The backup lands in backups/<timestamp>/, for --restore or
+# saved. A tool can pipe the key in instead (the whole age-keygen output is fine):
+#
+#   BWS_ACCESS_TOKEN=... bws secret get <id> | jq -r .value | ./start.sh --fetch-offsite
+#
+# The backup lands in backups/<timestamp>/, for --restore or
 # --restore-drill. It needs the BACKUP_* values in .env, not a running stack.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -53,9 +57,13 @@ say "Downloading copy $n ($set)"
 aws_s3 "$work" s3api get-object --bucket "$S3_BUCKET" --key "$set/$OFFSITE_FILE" --version-id "$version" "/work/$OFFSITE_FILE" >/dev/null \
   || die "the download failed."
 
-[ ! -t 0 ] || printf 'Private key from Bitwarden (AGE-SECRET-KEY-1..., not shown): ' >&2
-IFS= read -rs key || true
-[ ! -t 0 ] || echo >&2
+if [ -t 0 ]; then
+  printf 'Private key from Bitwarden (AGE-SECRET-KEY-1..., not shown): ' >&2
+  IFS= read -rs key || true
+  echo >&2
+else
+  key=$(grep -m1 '^AGE-SECRET-KEY-1') || true
+fi
 [[ "$key" == AGE-SECRET-KEY-1* ]] || die "that is not a private age key. Nothing was unpacked."
 mkdir "$work/out"
 # printf is built into bash, so the key never shows up as a command's argument

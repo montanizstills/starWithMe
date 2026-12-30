@@ -19,7 +19,7 @@ Do these once, in order. In CloudShell and on the VM, first run:
 R=https://raw.githubusercontent.com/montanizstills/starWithMe/dev/infra
 ```
 
-1. **Account.** [Sign up](https://signin.aws.amazon.com/signup?request_type=register) and choose the **Paid** plan. AWS [closes Free-plan accounts](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html) after 6 months, or sooner if the credits run out, and later deletes what is in them. As root, turn on two-step sign-in (MFA), and on the [Account page](https://console.aws.amazon.com/billing/home#/account) activate "IAM user and role access to Billing information", or step 2 is refused. Then make an everyday admin login, also with MFA, and use that one from here on.
+1. **Account.** Use an account on the **Paid** plan. AWS [closes Free-plan accounts](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html) after 6 months, or sooner if the credits run out, and later deletes what is in them. If other things run in the account, a separate one for StarWithMe is safer. With a root user: turn on its two-step sign-in (MFA), and on the [Account page](https://console.aws.amazon.com/billing/home#/account) activate "IAM user and role access to Billing information", or step 2 is refused. Then use an everyday admin login, also with MFA, from here on.
 2. **Budget** (in [CloudShell](https://console.aws.amazon.com/cloudshell/home)). It emails; it doesn't stop spending. The number is dollars a month.
 
    ```
@@ -32,13 +32,13 @@ R=https://raw.githubusercontent.com/montanizstills/starWithMe/dev/infra
    bash <(curl -fsSL $R/aws/deploy.sh) backups
    ```
 
-4. **Encryption key** (on your Mac). This copies a new key pair to the clipboard. Paste all of it into a secure note named `SWM / staging backup key` in your Bitwarden vault. **Without it, no backup can ever be opened.**
+4. **Encryption key** (on your Mac). This copies a new key pair to the clipboard. Paste all of it in two places in Bitwarden: a secure note in your vault named `SWM / staging backup key`, and Secrets Manager, project `swm-local`, as `BACKUP_AGE_KEY`. Not in `swm-staging`, because the VM can read that one. **Without this key, no backup can ever be opened**, so also keep a copy outside Bitwarden, such as on paper with the recovery code.
 
    ```
    brew install age; age-keygen 2>/dev/null | pbcopy
    ```
 
-   The line `# public key: age1...` holds the public half, which step 6 needs. Clear the clipboard afterwards with `pbcopy </dev/null`.
+   The line `# public key: age1...` holds the public half, which step 6 needs. Clear the clipboard afterwards with `pbcopy </dev/null`. Losing, leaking or changing the key: see the [Disaster recovery runbook](https://star-with-me.atlassian.net/wiki/spaces/STARWITHME/pages/3342337).
 5. **Access key** (CloudShell). Shown once. Save both values in Bitwarden Secrets Manager, project `swm-staging`, as `BACKUP_AWS_ACCESS_KEY_ID` and `BACKUP_AWS_SECRET_ACCESS_KEY`.
 
    ```
@@ -64,7 +64,13 @@ On a machine with the repo, its `.env` and Docker:
 ./start.sh --restore-drill backups/<timestamp>
 ```
 
-`--restore` in place of `--restore-drill` rebuilds the real stack. The private key is not saved, so a person has to be there. That is on purpose: a stolen VM can't open the backups, and it can't delete them either.
+`--restore` in place of `--restore-drill` rebuilds the real stack. The script asks for the private key and doesn't save it. On the Mac, Bitwarden can hand it over instead (`<id>` is the id of `BACKUP_AGE_KEY`, from `bws secret list`):
+
+```
+BWS_ACCESS_TOKEN=$(security find-generic-password -s swm-bws -w) bws secret get <id> | jq -r .value | ./start.sh --fetch-offsite
+```
+
+Never put the private key on the VM. Without it, a stolen VM can't open the backups, and it can't delete them either.
 
 ## Course videos
 

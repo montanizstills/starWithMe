@@ -115,7 +115,7 @@ t "a number that isn't in the list is refused" bash -c "[ $rc = 1 ] && grep -q '
 fetch "$private" 5
 first=$(ls -d backups/2*Z 2>/dev/null | head -1)
 t "the oldest copy comes back, from before Ben" bash -c "[ $rc = 0 ] && [ \"\$(jq .counts.users '$first/manifest.json')\" = 1 ]"
-fetch "$private"
+fetch "$(cat "$work/age.key")"  # the whole key file, as a tool would pipe it in
 newest=$(ls -d backups/2*Z | tail -1)
 t "the newest copy comes back, with Ben" bash -c "[ $rc = 0 ] && [ \"\$(jq .counts.users '$newest/manifest.json')\" = 2 ]"
 t "the private key is not printed or saved" bash -c "! grep -qF '$private' '$work/out' && ! grep -rqF '$private' ."
