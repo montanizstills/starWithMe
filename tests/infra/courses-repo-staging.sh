@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The private courses repo's way into staging (SWM-233), without a VM or GitHub:
-#   1. inject-course can be called by another repo, and with check_only no step
-#      that touches staging runs.
+#   1. inject-course can be called by another repo, which must pin the tool and
+#      pass the staging secrets.
 #   2. set-staging-secrets.sh --courses-repo writes to that repo only, as
 #      repository secrets, and leaves the starWithMe environment alone.
 # Needs PyYAML: PYTHON=tools/courses/.venv/bin/python tests/infra/courses-repo-staging.sh
@@ -9,25 +9,17 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 "${PYTHON:-python3}" - <<'PY'
-import re, sys, yaml
+import sys, yaml
 wf = yaml.safe_load(open(".github/workflows/inject-course.yml"))
-on = wf.get("on", wf.get(True))
-call, job = on["workflow_call"], wf["jobs"]["inject"]
+call = wf.get("on", wf.get(True))["workflow_call"]
 errors = []
 if not call["inputs"]["tool_ref"].get("required"):
     errors.append("tool_ref must be required, so callers pin the tool")
-if any(s.get("required") for s in call["secrets"].values()):
-    errors.append("secrets must be optional, or check_only can't run without them")
-needs_staging = re.compile(r"secrets\.|\bssh\b|tailscale|\$STAGING_|courses apply|run token", re.I)
-guarded = 0
-for step in job["steps"]:
-    if needs_staging.search(yaml.safe_dump(step)):
-        guarded += 1
-        if "!inputs.check_only" not in str(step.get("if", "")):
-            errors.append(f"step runs in check_only mode: {step.get('name') or step.get('uses')}")
-if guarded < 7:
-    errors.append(f"expected at least 7 staging steps, found {guarded}")
-print("\n".join(f"FAIL: {e}" for e in errors) or f"inject-course: OK ({guarded} staging steps guarded)")
+required = {n for n, s in call["secrets"].items() if s.get("required")}
+expected = {"STAGING_HOST", "STAGING_SSH_KEY", "TS_OAUTH_CLIENT_ID", "TS_OAUTH_SECRET"}
+if required != expected:
+    errors.append(f"callers must pass exactly {sorted(expected)}, not {sorted(required)}")
+print("\n".join(f"FAIL: {e}" for e in errors) or "inject-course: OK")
 sys.exit(bool(errors))
 PY
 

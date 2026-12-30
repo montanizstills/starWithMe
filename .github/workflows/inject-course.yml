@@ -9,8 +9,7 @@
 #
 # The private courses repo calls this same workflow (workflow_call, SWM-233), so
 # there is one way into staging. It passes its own secrets, because a private
-# repo on GitHub Free has no environment secrets. `check_only` stops after the
-# course files are validated and needs no secrets; that repo runs it on every PR.
+# repo on GitHub Free has no environment secrets.
 name: inject-course
 
 on:
@@ -45,19 +44,15 @@ on:
       check_rerun:
         type: boolean
         default: true
-      check_only:
-        description: Validate the course files and stop; staging isn't touched
-        type: boolean
-        default: false
     secrets:
       STAGING_HOST:
-        required: false
+        required: true
       STAGING_SSH_KEY:
-        required: false
+        required: true
       TS_OAUTH_CLIENT_ID:
-        required: false
+        required: true
       TS_OAUTH_SECRET:
-        required: false
+        required: true
       TEST_STUDENT_PASSWORD:
         required: false
 
@@ -65,8 +60,7 @@ permissions:
   contents: read
 
 concurrency:
-  # A check never touches staging, so it doesn't wait for a real run
-  group: inject-course${{ inputs.check_only && format('-check-{0}', github.run_id) || '' }}
+  group: inject-course
   cancel-in-progress: false
 
 jobs:
@@ -109,7 +103,6 @@ jobs:
         run: tool/tools/courses/courses validate "content/$COURSE"
 
       - name: Check the staging secrets are set
-        if: ${{ !inputs.check_only }}
         env:
           STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
           TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
@@ -122,7 +115,6 @@ jobs:
           exit "$missing"
 
       - name: Join the tailnet
-        if: ${{ !inputs.check_only }}
         uses: tailscale/github-action@v3
         with:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
@@ -130,7 +122,6 @@ jobs:
           tags: tag:ci
 
       - name: Set up SSH
-        if: ${{ !inputs.check_only }}
         env:
           STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
         run: |
@@ -141,7 +132,6 @@ jobs:
             "$STAGING_HOST" "$STAGING_USER" > ~/.ssh/config
 
       - name: Check Canvas is up
-        if: ${{ !inputs.check_only }}
         run: |
           code=$(curl -s -o /dev/null -m 15 -w '%{http_code}' "http://$STAGING_HOST:3000/health_check" || true)
           [ "$code" = 200 ] || { echo "Canvas on staging is not healthy (HTTP $code). Run deploy-staging first."; exit 1; }
@@ -149,7 +139,6 @@ jobs:
       # One-time setting on a fresh Canvas (SIS imports are off by default), and a
       # fresh token for this run. The token is masked before anything else runs.
       - name: Prepare Canvas and mint a run token
-        if: ${{ !inputs.check_only }}
         run: |
           # tools/canvas-token.rb (from the checked-out ref) also sets up Canvas's
           # default developer key, without which tokens are refused with 401 on this image.
@@ -163,7 +152,6 @@ jobs:
           echo "Token ready (masked); SIS imports enabled"
 
       - name: Apply the course
-        if: ${{ !inputs.check_only }}
         env:
           CANVAS_URL: http://${{ secrets.STAGING_HOST }}:3000
           TEST_STUDENT_PASSWORD: ${{ secrets.TEST_STUDENT_PASSWORD }}
@@ -172,7 +160,7 @@ jobs:
           python -m json.tool apply-report.json
 
       - name: Apply again (must report 0 changes)
-        if: ${{ inputs.check_rerun && !inputs.check_only }}
+        if: ${{ inputs.check_rerun }}
         env:
           CANVAS_URL: http://${{ secrets.STAGING_HOST }}:3000
           TEST_STUDENT_PASSWORD: ${{ secrets.TEST_STUDENT_PASSWORD }}
@@ -186,7 +174,7 @@ jobs:
           PY
 
       - name: Upload the reports
-        if: ${{ always() && !inputs.check_only }}
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: apply-reports
@@ -194,7 +182,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Delete the run token
-        if: ${{ always() && !inputs.check_only }}
+        if: always()
         run: |
           ssh staging "cd '$STAGING_DIR' && docker compose -f docker-compose.yml -f docker-compose.cloud.yml exec -T -e PURPOSE='$TOKEN_PURPOSE' web bundle exec rails runner '
             AccessToken.active.where(purpose: ENV.fetch(\"PURPOSE\")).each(&:destroy)
