@@ -1,0 +1,16 @@
+{
+  "swm-admins": {
+    "description": "Full access to the StarWithMe AWS account",
+    "permission_set": "AdministratorAccess",
+    "policies": ["arn:aws:iam::aws:policy/AdministratorAccess"],
+    "session_hours": 4,
+    "admin": true
+  },
+  "swm-developers": {
+    "description": "Engineers: see what runs in the account, but not the contents of files, and change nothing",
+    "permission_set": "swm-developers",
+    "policies": ["arn:aws:iam::aws:policy/job-function/ViewOnlyAccess"],
+    "session_hours": 4,
+    "admin": false
+  }
+}

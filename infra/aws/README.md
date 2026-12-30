@@ -8,6 +8,7 @@ What StarWithMe keeps on AWS, as code. Nothing here is live until a person runs 
 | `backup-storage.yml` | A private bucket for the encrypted staging backups, and the VM's user, which can add and read them but not delete | [SWM-304](https://star-with-me.atlassian.net/browse/SWM-304) |
 | `course-videos.yml` | A private bucket for course videos, CloudFront in front of it, and a role that lets the courses repo add new files only | [SWM-278](https://star-with-me.atlassian.net/browse/SWM-278) |
 | `deploy.sh` | Runs the three above from AWS CloudShell | |
+| `access.sh`, `access/` | People's logins: the groups and what each may do (`groups.json`, `groups.py`), and who is in them (`people.py`) | [SWM-311](https://star-with-me.atlassian.net/browse/SWM-311) |
 
 CI checks the templates (`tests/infra/aws.sh`) and runs the whole backup against a stand-in for S3 (`tests/local/offsite-backup.test.sh`). The stand-in doesn't delete old copies, so check the 7 daily and 4 weekly rule on the real bucket: after about 10 nights, `./start.sh --fetch-offsite --list` should show 7 or 8 daily copies.
 
@@ -53,6 +54,22 @@ R=https://raw.githubusercontent.com/montanizstills/starWithMe/dev/infra
    ```
 
 It runs every night at 08:17 UTC (3:17 AM Eastern in winter). `./start.sh --status` on the VM shows how old the newest copy is, and warns after 26 hours, without failing: a late backup doesn't mean Canvas is broken. `./start.sh --check-offsite` is the check that fails. Until [SWM-254](https://star-with-me.atlassian.net/browse/SWM-254) sends alerts, somebody has to look. To turn it off: `bash <(curl -fsSL $R/oci/setup-offsite-backup.sh) off`.
+
+## Give a person access to AWS
+
+People sign in through IAM Identity Center, and get access only from a group. In CloudShell, with your admin login:
+
+```
+A=https://raw.githubusercontent.com/montanizstills/starWithMe/dev/infra/aws/access.sh
+bash <(curl -fsSL $A) list
+bash <(curl -fsSL $A) groups --dry-run                            # then without --dry-run; once, and after groups.json changes
+bash <(curl -fsSL $A) add jane.doe --group swm-developers         # asks for their email address
+bash <(curl -fsSL $A) remove jane.doe                             # deletes the login; with --group, only leaves that group
+```
+
+`swm-admins` can do anything; `swm-developers` can see what runs in the account, but not open files or change anything. `groups` takes over groups and permission sets that already have the right name. It never takes access away. To give a group more, change `access/groups.json` in a pull request.
+
+A login made this way has no password. Turn on **Send email OTP** once (Identity Center > Settings > Authentication > Standard authentication > Configure), and AWS [emails a code](https://docs.aws.amazon.com/singlesignon/latest/userguide/userswithoutpwd.html) at the first sign-in. After `remove`, a session that is already open can last [until its time is up](https://docs.aws.amazon.com/singlesignon/latest/userguide/authconcept.html), 4 hours at most.
 
 ## Get a backup back
 
