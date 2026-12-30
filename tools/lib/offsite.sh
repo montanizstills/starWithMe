@@ -1,7 +1,7 @@
 # shellcheck shell=bash disable=SC2034
 # The off-VM copies of the backups: a private S3 bucket (SWM-218, SWM-257).
-# Sourced after lib/stack.sh by tools/backup-offsite.sh, tools/fetch-offsite.sh
-# and tests/local/status.sh. The bucket is infra/aws/backup-storage.yml.
+# Sourced after lib/stack.sh by tools/backup-offsite.sh, fetch-offsite.sh
+# and check-offsite.sh. The bucket is infra/aws/backup-storage.yml.
 #
 # Settings, from .env (names in .env.example): BACKUP_S3_BUCKET,
 # BACKUP_S3_REGION, BACKUP_AWS_ACCESS_KEY_ID, BACKUP_AWS_SECRET_ACCESS_KEY and

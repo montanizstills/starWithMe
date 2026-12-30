@@ -97,13 +97,22 @@ t "older copies are still there (3 daily, 2 weekly)" [ "$(awk '{print $5}' "$wor
 t "only the newest 2 stay on this machine" [ "$(ls -d backups/nightly/2*Z | wc -l)" = 2 ]
 t "nothing unencrypted or half-done is left behind" [ -z "$(find backups/nightly -name '.upload-*' -o -name '.partial-*')" ]
 
-echo "--status"
+echo "a late backup: a warning in --status, a failure only in --check-offsite"
+check() { run ./start.sh --check-offsite; }
+warned() { [ "$rc" = 0 ] && grep -q '^WARNING: ' "$work/out" && grep -q '^Overall: OK, 1 warning: Off-VM backup' "$work/out" && grep -q "$1" "$work/out"; }
 status
-t "shows the newest copy's age" bash -c "[ $rc = 0 ] && grep -q 'Newest copy: 0h 0m old' '$work/out'"
-OFFSITE_NOW=$(($(date +%s) + 27 * 3600)) status
-t "fails when the newest copy is 27 hours old" bash -c "[ $rc = 1 ] && grep -q 'FAILED:.*Off-VM backup' '$work/out' && grep -q '27 hours old' '$work/out'"
+t "--status shows the newest copy's age" bash -c "[ $rc = 0 ] && grep -q 'Newest copy: 0h 0m old' '$work/out' && grep -q '^Overall: OK$' '$work/out'"
+check
+t "--check-offsite passes on a fresh copy" [ "$rc" = 0 ]
+late=$(($(date +%s) + 27 * 3600))
+OFFSITE_NOW=$late status
+t "27 hours old: --status warns and stays OK" warned '27 hours old'
+OFFSITE_NOW=$late check
+t "27 hours old: --check-offsite fails" bash -c "[ $rc = 1 ] && grep -q '27 hours old' '$work/out'"
 BACKUP_S3_ENDPOINT=http://127.0.0.1:1 AWS_MAX_ATTEMPTS=1 status
-t "fails when S3 can't be reached" bash -c "[ $rc = 1 ] && grep -q 'their age is unknown' '$work/out'"
+t "S3 can't be reached: --status warns and stays OK" warned 'their age is unknown'
+BACKUP_S3_ENDPOINT=http://127.0.0.1:1 AWS_MAX_ATTEMPTS=1 check
+t "S3 can't be reached: --check-offsite fails" [ "$rc" = 1 ]
 
 echo "getting it back"
 fetch() { printf '%s\n' "$1" | ./start.sh --fetch-offsite "${@:2}" > "$work/out" 2>&1; rc=$?; }

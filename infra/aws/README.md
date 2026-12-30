@@ -52,7 +52,7 @@ R=https://raw.githubusercontent.com/montanizstills/starWithMe/dev/infra
    bash <(curl -fsSL $R/oci/setup-offsite-backup.sh) <bucket name> <age1... public key>
    ```
 
-It runs every night at 08:17 UTC (3:17 AM Eastern in winter). `./start.sh --status` on the VM shows how old the newest copy is, and reports a problem after 26 hours. To turn it off: `bash <(curl -fsSL $R/oci/setup-offsite-backup.sh) off`.
+It runs every night at 08:17 UTC (3:17 AM Eastern in winter). `./start.sh --status` on the VM shows how old the newest copy is, and warns after 26 hours, without failing: a late backup doesn't mean Canvas is broken. `./start.sh --check-offsite` is the check that fails. Until [SWM-254](https://star-with-me.atlassian.net/browse/SWM-254) sends alerts, somebody has to look. To turn it off: `bash <(curl -fsSL $R/oci/setup-offsite-backup.sh) off`.
 
 ## Get a backup back
 

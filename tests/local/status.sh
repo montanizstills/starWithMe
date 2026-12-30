@@ -5,11 +5,9 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
 
-# env_get and the off-VM backup's age (SWM-257)
+# env_get
 # shellcheck source=tools/lib/stack.sh
 . tools/lib/stack.sh
-# shellcheck source=tools/lib/offsite.sh
-. tools/lib/offsite.sh
 
 PROJECT=$(docker compose config --format json 2>/dev/null | jq -r .name)
 DB=(docker compose exec -T db psql -U canvas -d canvas_development -tAc)
@@ -99,30 +97,24 @@ else
   echo "(redis not running; see Services above)"
 fi
 
-# SWM-257: a nightly job that stopped is only noticed if something looks
+# SWM-257: only a warning. A late backup doesn't mean Canvas is unhealthy, so it
+# must not fail this check or the smoke tests; --check-offsite is the one that fails.
 section "Off-VM backup"
-if [ -z "$S3_BUCKET" ]; then
-  if [ -n "$(env_get WEB_BIND)" ]; then
-    echo "WARNING: not set up. The only copies of this data are on this machine (infra/aws/README.md)."
-  else
-    echo "(not set up; only staging needs it)"
-  fi
-elif ! age=$(offsite_age daily); then
-  fail "Off-VM backup" "could not read the copies in S3, so their age is unknown"
-elif [ "$age" = none ]; then
-  fail "Off-VM backup" "there is no copy in S3"
+warning=""
+if [ -z "$(env_get BACKUP_S3_BUCKET)$(env_get WEB_BIND)" ]; then
+  echo "(not set up; only staging needs it)"
+elif backup=$(tools/check-offsite.sh 2>&1); then
+  echo "$backup"
 else
-  echo "Newest copy: $((age / 3600))h $((age % 3600 / 60))m old (warns after ${OFFSITE_MAX_HOURS}h)"
-  if [ "$age" -gt $((OFFSITE_MAX_HOURS * 3600)) ]; then
-    fail "Off-VM backup" "the newest copy is $((age / 3600)) hours old. On the VM: journalctl -u swm-backup"
-  fi
+  warning=", 1 warning: Off-VM backup"
+  echo "WARNING: $backup"
 fi
 
 echo
 if [ "$problems" = 0 ]; then
-  echo "Overall: OK"
+  echo "Overall: OK$warning"
 else
-  echo "Overall: ${#failures[@]} problem(s): $(IFS=,; echo "${failures[*]}" | sed 's/,/, /g')"
+  echo "Overall: ${#failures[@]} problem(s): $(IFS=,; echo "${failures[*]}" | sed 's/,/, /g')$warning"
   echo "Logged to $STATUS_LOG"
 fi
 exit "$problems"
