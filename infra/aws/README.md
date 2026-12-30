@@ -8,7 +8,7 @@ What StarWithMe keeps on AWS, as code. Nothing here is live until a person runs 
 | `backup-storage.yml` | A private bucket for the encrypted staging backups, and the VM's user, which can add and read them but not delete | [SWM-304](https://star-with-me.atlassian.net/browse/SWM-304) |
 | `course-videos.yml` | A private bucket for course videos, CloudFront in front of it, and a role that lets the courses repo add new files only | [SWM-278](https://star-with-me.atlassian.net/browse/SWM-278) |
 | `deploy.sh` | Runs the three above from AWS CloudShell | |
-| `access.sh`, `access/` | People's logins: the groups and what each may do (`groups.json`, `groups.py`), and who is in them (`people.py`) | [SWM-311](https://star-with-me.atlassian.net/browse/SWM-311) |
+| `access.sh`, `access/` | People's logins: the groups and what each may do (`groups.json`, `groups.py`), and who is in them (`people.py`), and a health check (`check.py`) | [SWM-311](https://star-with-me.atlassian.net/browse/SWM-311) |
 
 CI checks the templates (`tests/infra/aws.sh`) and runs the whole backup against a stand-in for S3 (`tests/local/offsite-backup.test.sh`). The stand-in doesn't delete old copies, so check the 7 daily and 4 weekly rule on the real bucket: after about 10 nights, `./start.sh --fetch-offsite --list` should show 7 or 8 daily copies.
 
@@ -61,6 +61,7 @@ People sign in through IAM Identity Center, and get access only from a group. In
 
 ```
 A=https://raw.githubusercontent.com/montanizstills/starWithMe/dev/infra/aws/access.sh
+bash <(curl -fsSL $A) check                                       # read-only health check: fails if access isn't as written down
 bash <(curl -fsSL $A) list
 bash <(curl -fsSL $A) groups --dry-run                            # then without --dry-run; once, and after groups.json changes
 bash <(curl -fsSL $A) add jane.doe --group swm-developers         # asks for their email address

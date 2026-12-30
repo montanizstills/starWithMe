@@ -12,6 +12,7 @@ from moto.iam.aws_managed_policies import aws_managed_policies_data
 from moto.ssoadmin.models import ManagedPolicy, ResourceNotFoundException, SSOAdminBackend
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "infra" / "aws" / "access"))
+import check  # noqa: E402
 import groups  # noqa: E402
 import identity_center  # noqa: E402
 import people  # noqa: E402
@@ -179,6 +180,36 @@ def test_remove_needs_a_confirmation_and_keeps_the_last_admin(ready, answers):
         with pytest.raises(identity_center.Stop, match="only one"):
             people.run(command)
     assert snapshot(ready)[2] == ["first.admin"]
+
+
+def test_check_passes_only_when_access_is_as_written_down(aws, answers, capsys):
+    def checked():
+        try:
+            check.run([])
+            return True, capsys.readouterr().out
+        except SystemExit as stop:
+            assert stop.code == 1
+            return False, capsys.readouterr().out
+
+    ok, said = checked()
+    assert not ok and "FAILED: swm-developers" in said and "FAILED: someone is in swm-admins" in said
+    assert snapshot(aws) == ({}, {}, []), "a check changes nothing"
+    groups.run([])
+    add_admin(answers)
+    capsys.readouterr()
+    ok, said = checked()
+    assert ok and "FAILED" not in said
+
+    # Access given by hand, first to a person and then to a group
+    user = aws.users()["first.admin"]["UserId"]
+    arn = aws.permission_sets()["AdministratorAccess"]["PermissionSetArn"]
+    aws.sso.create_account_assignment(**aws._assignment(aws.account, arn, "USER", user))
+    ok, said = checked()
+    assert not ok and "first.admin" in said
+    aws.unassign_user(aws.account, arn, user)
+    aws.assign_group(aws.account, arn, aws.groups()["swm-developers"])
+    ok, said = checked()
+    assert not ok and "FAILED: swm-developers" in said
 
 
 @pytest.mark.parametrize("username", ["jane", "Jane.Doe", "jane.doe@example.test", "jane doe"])

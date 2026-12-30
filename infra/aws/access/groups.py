@@ -13,7 +13,10 @@ from identity_center import GROUPS, IdentityCenter, carry_out, main
 
 
 def plan(center, name, want, group_id, current):
-    """The steps that bring one group in line. IDs made on the way are kept in `ids`."""
+    """(steps that bring one group in line, access it has that groups.json doesn't mention).
+
+    IDs made on the way are kept in `ids`.
+    """
     ids = {"group": group_id, "set": current and current["PermissionSetArn"]}
     session = f"PT{want['session_hours']}H"
     set_name = want["permission_set"]
@@ -45,11 +48,11 @@ def plan(center, name, want, group_id, current):
         steps.append((f"give {name} the permission set {set_name} on this account",
                       lambda: center.assign_group(center.account, ids["set"], ids["group"])))
 
-    for policy in sorted(has - set(want["policies"])):
-        print(f"Note: {set_name} also allows {policy.split('/')[-1]}, which groups.json doesn't mention.")
-    for _, other in sorted(assigned - {(center.account, ids["set"])}):
-        print(f"Note: {name} also has the permission set {other}, which groups.json doesn't mention.")
-    return steps
+    extra = [f"{set_name} also allows {policy.split('/')[-1]}, which groups.json doesn't mention."
+             for policy in sorted(has - set(want["policies"]))]
+    extra += [f"{name} also has the permission set {other}, which groups.json doesn't mention."
+              for _, other in sorted(assigned - {(center.account, ids["set"])})]
+    return steps, extra
 
 
 def provision(center, permission_set_arn):
@@ -60,14 +63,22 @@ def provision(center, permission_set_arn):
         **center.instance, ProvisionPermissionSetRequestId=request)[key])
 
 
+def plans(center):
+    """{group in groups.json: its plan}."""
+    groups, sets = center.groups(), center.permission_sets()
+    return {name: plan(center, name, want, groups.get(name), sets.get(want["permission_set"]))
+            for name, want in GROUPS.items()}
+
+
 def run(argv=None):
     parser = argparse.ArgumentParser(prog="groups", description="Create or update the groups in groups.json.")
     parser.add_argument("--dry-run", action="store_true", help="show what would change, and change nothing")
     args = parser.parse_args(argv)
-    center = IdentityCenter()
-    groups, sets = center.groups(), center.permission_sets()
-    steps = [step for name, want in GROUPS.items()
-             for step in plan(center, name, want, groups.get(name), sets.get(want["permission_set"]))]
+    steps = []
+    for wanted, extra in plans(IdentityCenter()).values():
+        steps += wanted
+        for note in extra:
+            print(f"Note: {note}")
     carry_out(steps, args.dry_run)
 
 
