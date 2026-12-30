@@ -20,6 +20,7 @@ Jira: [SWM-36](https://star-with-me.atlassian.net/browse/SWM-36) (the VM), [SWM-
 | `setup-staging-env.sh` | the VM, as `ubuntu` | VM |
 | `set-staging-secrets.sh` | your Mac, with `gh` signed in | account (partly per VM, see step 5) |
 | `staging.sh` | the VM, as `ubuntu` | every deploy or test |
+| `setup-offsite-backup.sh` | the VM, as `ubuntu` | VM, after the AWS steps in [`infra/aws`](../aws/README.md) (SWM-257) |
 | `staging-proof.sh` | your Mac (outside the tailnet's addresses) | proof run: smoke tests plus the outside port check (SWM-38) |
 
 ## One time per account
@@ -106,7 +107,7 @@ How long it can stay up: indefinitely. The account is Pay As You Go, so Oracle d
 
 **Rebooted or stopped and started** (same VM, same boot volume). Data persists: the database, uploads, `.env`, the GHCR login and the Tailscale sign-in are all on disk. Docker and Tailscale start at boot, and every container has `restart: unless-stopped`, so Canvas comes back by itself within a few minutes. Check with `staging.sh status`. If Canvas isn't healthy, run `staging.sh deploy`. The public IP and the Tailscale IP both stay the same.
 
-**Terminated** (the VM or its boot volume is gone). Do a full rebuild: steps 1 to 6 above. The Tailscale IP will be new, so delete `STAGING_HOST` and `STAGING_SSH_KEY` and run `set-staging-secrets.sh` again (step 5), and update the Tailscale testing runbook's address. The database is lost: the course and test student come back from `staging.sh inject`, but anything made by hand in Canvas doesn't. Backups are [SWM-224](https://star-with-me.atlassian.net/browse/SWM-224).
+**Terminated** (the VM or its boot volume is gone). Do a full rebuild: steps 1 to 6 above. The Tailscale IP will be new, so delete `STAGING_HOST` and `STAGING_SSH_KEY` and run `set-staging-secrets.sh` again (step 5), and update the Tailscale testing runbook's address. If the nightly backup was on, get the database and uploads back from S3 ("Get a backup back" in [`infra/aws`](../aws/README.md)), then run `setup-offsite-backup.sh` again on the new VM. If it wasn't, the database is lost: the course and test student come back from `staging.sh inject`, but anything made by hand in Canvas doesn't.
 
 ## Overlap with SWM-239 and SWM-240
 

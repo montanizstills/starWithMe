@@ -50,6 +50,16 @@ jobs:
       - name: Backup and restore with a stand-in Canvas (SWM-213)
         run: tests/local/backup-restore.test.sh
 
+      # Templates, then the real commands against a stand-in for S3: encrypted,
+      # 7 daily and 4 weekly, no right to delete, and restored on an empty machine
+      - name: AWS setup code and encrypted off-VM backup (SWM-257, SWM-303, SWM-304, SWM-278)
+        run: |
+          sudo apt-get install -y -qq age > /dev/null
+          python -m venv "$RUNNER_TEMP/aws"
+          "$RUNNER_TEMP/aws/bin/pip" install -q -r tests/infra/requirements.txt
+          VENV="$RUNNER_TEMP/aws" tests/infra/aws.sh
+          VENV="$RUNNER_TEMP/aws" tests/local/offsite-backup.test.sh
+
       - name: Postman files hold no secrets and match the example course (SWM-190)
         run: tests/postman/static.sh
 

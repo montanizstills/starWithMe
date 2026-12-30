@@ -1,0 +1,4 @@
+# tests/infra/aws.sh and tests/local/offsite-backup.test.sh
+cfn-lint==1.64.0
+moto[server,s3,iam,sts,cloudformation]==5.2.7
+pytest==8.4.2

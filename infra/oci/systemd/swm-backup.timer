@@ -1,0 +1,11 @@
+# 08:17 UTC is 3:17 AM Eastern in winter, 4:17 AM in summer (SWM-257).
+[Unit]
+Description=StarWithMe: run the off-VM backup every night
+
+[Timer]
+OnCalendar=*-*-* 08:17:00 UTC
+# If the VM was off at that time, run when it is back
+Persistent=true
+
+[Install]
+WantedBy=timers.target

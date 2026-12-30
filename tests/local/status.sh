@@ -5,6 +5,10 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
 
+# env_get
+# shellcheck source=tools/lib/stack.sh
+. tools/lib/stack.sh
+
 PROJECT=$(docker compose config --format json 2>/dev/null | jq -r .name)
 DB=(docker compose exec -T db psql -U canvas -d canvas_development -tAc)
 CANVAS_URL=${CANVAS_URL:-http://localhost:3000}
@@ -93,11 +97,24 @@ else
   echo "(redis not running; see Services above)"
 fi
 
+# SWM-257: only a warning. A late backup doesn't mean Canvas is unhealthy, so it
+# must not fail this check or the smoke tests; --check-offsite is the one that fails.
+section "Off-VM backup"
+warning=""
+if [ -z "$(env_get BACKUP_S3_BUCKET)$(env_get WEB_BIND)" ]; then
+  echo "(not set up; only staging needs it)"
+elif backup=$(tools/check-offsite.sh 2>&1); then
+  echo "$backup"
+else
+  warning=", 1 warning: Off-VM backup"
+  echo "WARNING: $backup"
+fi
+
 echo
 if [ "$problems" = 0 ]; then
-  echo "Overall: OK"
+  echo "Overall: OK$warning"
 else
-  echo "Overall: ${#failures[@]} problem(s): $(IFS=,; echo "${failures[*]}" | sed 's/,/, /g')"
+  echo "Overall: ${#failures[@]} problem(s): $(IFS=,; echo "${failures[*]}" | sed 's/,/, /g')$warning"
   echo "Logged to $STATUS_LOG"
 fi
 exit "$problems"

@@ -1,0 +1,47 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  StarWithMe: a monthly budget for the whole AWS account that sends emails
+  (SWM-278). It warns; it does not stop anything. Made by infra/aws/deploy.sh budget.
+
+Parameters:
+  Email:
+    Type: String
+    AllowedPattern: "[^@ ]+@[^@ ]+\\.[^@ ]+"
+    ConstraintDescription: must be an email address
+  MonthlyDollars:
+    Type: Number
+    Default: 1
+    MinValue: 1
+
+Resources:
+  Budget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: swm-monthly
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: !Ref MonthlyDollars
+          Unit: USD
+        # Count usage before credits, or sign-up credits hide what things cost
+        CostTypes:
+          IncludeCredit: false
+          IncludeRefund: false
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 50
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref Email
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref Email
