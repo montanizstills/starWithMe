@@ -9,6 +9,8 @@ What StarWithMe keeps on AWS, as code. Nothing here is live until a person runs 
 | `course-videos.yml` | A private bucket for course videos, CloudFront in front of it, and a role that lets the courses repo add new files only | [SWM-278](https://star-with-me.atlassian.net/browse/SWM-278) |
 | `deploy.sh` | Runs the three above from AWS CloudShell | |
 | `make-backup-key.sh` | The key that opens the backups, saved in Bitwarden from your Mac | [SWM-304](https://star-with-me.atlassian.net/browse/SWM-304) |
+| `mac-login.sh` | Signs the AWS command line in on your Mac, as yourself, with no permanent key | [SWM-306](https://star-with-me.atlassian.net/browse/SWM-306) |
+| `check-backup-key.sh` | Proves that the key in Bitwarden opens the copy in AWS | [SWM-257](https://star-with-me.atlassian.net/browse/SWM-257) |
 
 CI checks the templates (`tests/infra/aws.sh`) and runs the whole backup against a stand-in for S3 (`tests/local/offsite-backup.test.sh`). The stand-in doesn't delete old copies, so check the 7 daily and 4 weekly rule on the real bucket: after about 10 nights, `./start.sh --fetch-offsite --list` should show 7 or 8 daily copies.
 
@@ -72,6 +74,17 @@ BWS_ACCESS_TOKEN=$(security find-generic-password -s swm-bws -w) bws secret get 
 ```
 
 Never put the private key on the VM. Without it, a stolen VM can't open the backups, and it can't delete them either.
+
+## Prove that the key opens the copy in AWS
+
+On your Mac, without touching the VM. Do it after every key change, and at every restore drill.
+
+```
+bash <(curl -fsSL $R/aws/mac-login.sh) <account number>   # once, and when the login expires: opens the browser
+bash <(curl -fsSL $R/aws/check-backup-key.sh)             # ends with "KEY WORKS"
+```
+
+It downloads the newest copy, opens it with the key from Bitwarden without showing or saving either, and compares the contents with the fingerprints made on the server. In the browser instead: S3, the bucket, `daily/`, tick the file, **Download**, then give that file to the second command. It doesn't show that Canvas starts from the backup. Only `./start.sh --restore-drill` does. The same thing step by step, by browser and by command: the [Disaster recovery runbook](https://star-with-me.atlassian.net/wiki/spaces/STARWITHME/pages/3342337).
 
 ## Course videos
 
