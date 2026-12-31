@@ -21,6 +21,13 @@ Options:
   --restore-drill [backup folder] [--keep]
                 Restore the newest (or given) backup into a throwaway stack, check
                 it and time it. The real stack is not touched
+  --backup-offsite
+                Back up, encrypt and store the copy in S3. Staging's nightly timer
+                runs this (infra/aws/README.md)
+  --fetch-offsite [--list | N]
+                List the copies in S3, or download and decrypt one to restore
+  --check-offsite
+                Fail if the newest copy in S3 is missing or over 26 hours old
   --stage-check <VM public IP> [ref]
                 Prove staging from this machine: smoke tests on the VM over SSH,
                 then an outside port check (only 22 may answer). IP is masked.
@@ -60,8 +67,9 @@ case "$1" in
   --status)
     exec tests/local/status.sh
     ;;
-  --backup|--restore|--restore-drill)
-    # SWM-213: tools/backup.sh, tools/restore.sh, tools/restore-drill.sh
+  --backup|--restore|--restore-drill|--backup-offsite|--fetch-offsite|--check-offsite)
+    # SWM-213: tools/backup.sh, restore.sh, restore-drill.sh
+    # SWM-257: tools/backup-offsite.sh, fetch-offsite.sh, check-offsite.sh
     exec "tools/${1#--}.sh" "${@:2}"
     ;;
   --stage-check)

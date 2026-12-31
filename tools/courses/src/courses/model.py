@@ -56,6 +56,7 @@ class Quiz:
     description: str
     settings: dict  # course defaults.quiz overlaid with the quiz file's own settings
     questions: list
+    source_hash: str | None = None  # sha256 of the note it was generated from; None = written by hand
 
 
 @dataclass
@@ -67,6 +68,7 @@ class Lesson:
     body: str  # the note's Markdown without its front matter and first heading
     front_matter: dict
     quiz: Quiz | None = None
+    draft: Quiz | None = None  # its quiz while that is still reviewed: false
     content_hash: str = ""  # sha256 of the note file
     video: dict | None = None  # its media.lock.yml entry, when ready
 
@@ -314,7 +316,9 @@ def load_course(folder) -> Course:
             if lesson.quiz and not lesson.quiz.reviewed:
                 course.skipped.append({"file": quiz_files[note_id], "reason": "reviewed: false"})
                 issues.append(Issue("warning", quiz_files[note_id], "reviewed", "reviewed: false, so courses apply skips this quiz"))
-                lesson.quiz = None
+                lesson.quiz, lesson.draft = None, lesson.quiz
+            elif lesson.quiz and lesson.quiz.source_hash not in (None, lesson.content_hash):
+                issues.append(Issue("warning", quiz_files[note_id], "source_hash", f"stale quiz: {name} changed after the quiz was made"))
         course.lessons.append(lesson)
 
     for note_id, qname in sorted(quiz_files.items()):
@@ -352,6 +356,15 @@ def _attach_videos(course: Course, issues: list) -> None:
                 issues.append(Issue("warning", LOCK_FILE, f"{note_id}.contentHash", f"stale video: {lesson.file} changed after the video was made"))
 
 
+def check_quiz(data: dict, rel: str) -> list:
+    """Everything wrong with one quiz file's contents."""
+    issues = _schema_issues("quiz", data, rel)
+    for i, q in enumerate(data.get("questions") or []):
+        if isinstance(q, dict):
+            _check_question(q, f"questions[{i}]", rel, issues)
+    return issues
+
+
 def _load_quiz(path: Path, rel: str, defaults: dict, issues: list):
     data = _read_yaml(path, rel, issues)
     if data is None:
@@ -359,12 +372,9 @@ def _load_quiz(path: Path, rel: str, defaults: dict, issues: list):
     if not isinstance(data, dict):
         issues.append(Issue("error", rel, "", "must be a mapping of quiz fields"))
         return None
-    before = len(issues)
-    issues.extend(_schema_issues("quiz", data, rel))
-    for i, q in enumerate(data.get("questions") or []):
-        if isinstance(q, dict):
-            _check_question(q, f"questions[{i}]", rel, issues)
-    if len(issues) > before and any(i.level == "error" for i in issues[before:]):
+    found = check_quiz(data, rel)
+    issues.extend(found)
+    if found:
         return None
     settings = dict(defaults)
     for key in VALIDATORS["quiz"].schema["$defs"]["quiz_settings"]["properties"]:
@@ -377,4 +387,5 @@ def _load_quiz(path: Path, rel: str, defaults: dict, issues: list):
         description=data.get("description", ""),
         settings=settings,
         questions=data["questions"],
+        source_hash=data["source_hash"].removeprefix("sha256:") if "source_hash" in data else None,
     )

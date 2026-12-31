@@ -50,10 +50,22 @@ jobs:
       - name: Backup and restore with a stand-in Canvas (SWM-213)
         run: tests/local/backup-restore.test.sh
 
+      # Templates, then the real commands against a stand-in for S3: encrypted,
+      # 7 daily and 4 weekly, no right to delete, and restored on an empty machine
+      - name: AWS setup code and encrypted off-VM backup (SWM-257, SWM-303, SWM-304, SWM-278)
+        run: |
+          sudo apt-get install -y -qq age > /dev/null
+          python -m venv "$RUNNER_TEMP/aws"
+          "$RUNNER_TEMP/aws/bin/pip" install -q -r tests/infra/requirements.txt
+          VENV="$RUNNER_TEMP/aws" tests/infra/aws.sh
+          VENV="$RUNNER_TEMP/aws" tests/local/offsite-backup.test.sh
+          tests/infra/make-backup-key.test.sh
+          tests/infra/check-backup-key.test.sh
+
       - name: Postman files hold no secrets and match the example course (SWM-190)
         run: tests/postman/static.sh
 
-      - name: courses tool unit tests (SWM-204, SWM-205, SWM-220, SWM-224)
+      - name: courses tool unit tests (SWM-204, SWM-205, SWM-220, SWM-221, SWM-224)
         run: |
           python -m venv tools/courses/.venv
           tools/courses/.venv/bin/pip install -q -r tools/courses/requirements-dev.txt
@@ -61,6 +73,10 @@ jobs:
 
       - name: The private courses repo's way into staging (SWM-233)
         run: PYTHON=tools/courses/.venv/bin/python tests/infra/courses-repo-staging.sh
+
+      # No key and no call: shows what would be generated and its cost
+      - name: Quiz generator dry run (SWM-221)
+        run: tools/courses/courses generate courses/example-playwright-browser-use --dry-run
 
       - name: Validate every course folder
         run: |

@@ -7,6 +7,7 @@ tools/courses/courses validate courses/example-playwright-browser-use
 tools/courses/courses apply courses/example-playwright-browser-use --target local > apply-report.json
 tools/courses/courses apply --all --target local      # every course under courses/
 tools/courses/courses delete courses/example-playwright-browser-use --target local
+tools/courses/courses generate courses/example-playwright-browser-use --dry-run   # quizzes; without --dry-run it costs money
 ```
 
 Run from the repo root. The wrapper creates `tools/courses/.venv` on first use (Python 3.11+).
@@ -48,12 +49,42 @@ The author only asks for a video, with `video: {generate: true}` in the note. Ev
 
 This is a shared contract: post a breaking-change heads-up before changing it.
 
+## Quizzes
+
+`courses generate` asks Claude to write a quiz for each note that has none, for a person to review ([SWM-221](https://star-with-me.atlassian.net/browse/SWM-221)).
+
+**A real run spends money. Get the human's OK first, also with `--yes`.** `--dry-run` lists what would be generated and the estimated cost, and needs no key. Without `--yes`, the command shows the cost and asks.
+
+```bash
+tools/courses/courses generate <course-folder> --dry-run
+BWS_ACCESS_TOKEN=$(security find-generic-password -s swm-bws -w) bws run -- tools/courses/courses generate <course-folder> --only 001   # one lesson; leave out --only for all
+```
+
+The key is `ANTHROPIC_API_KEY`. It lives in Bitwarden, and `bws run` passes it to the command. It is never read from `.env`, printed or stored.
+
+| Status | Meaning |
+| --- | --- |
+| `new`, `changed` | Gets a quiz: the note has none, or the note changed and its quiz isn't reviewed yet. That quiz is replaced, with any edits made to it. |
+| `unchanged` | Skipped: the quiz's `source_hash` is still the note's sha256. |
+| `stale` | Skipped: the note changed after its quiz was reviewed. A reviewed quiz is never overwritten. Check it by hand and update its `source_hash` (`sha256sum NNN-slug.md`), or delete it to get a new one. `courses validate` warns about it too, and `apply` still applies it. |
+| `by_hand` | Skipped: the quiz has no `source_hash`, so a person wrote it. |
+| `written`, `failed` | What happened to the `new` and `changed` ones. Running again retries only the failed ones. |
+
+**To review:** each question has a comment with the words of the note that support it. `CHECK THIS ONE` means those words aren't in the note, so the question may be made up (`to_check` in the output counts these). Fix or delete questions, then set `reviewed: true`. Until then `courses apply` skips the quiz.
+
+Attempts, shuffling and other settings come from `course.yml` `defaults.quiz`, not from the generated file.
+
+The cost shown is an estimate from the note's length. A note that Claude's safety check declines is retried on another model, which can add to it. The Claude Console has the real bill.
+
+`src/courses/generate.py` decides what to write and owns the files. `src/courses/claude_writer.py` holds the prompt, the model and the prices, and is the only file that knows the Claude API. Another model is another class with the same `write(note)`.
+
 ## Environment
 
 | Variable | |
 | --- | --- |
 | `CANVAS_URL` | Default `http://localhost:3000` for `local`; required for `staging`. |
 | `CANVAS_API_TOKEN` | Site admin token. Locally, `tools/apply-example-course.sh` (run by `./start.sh --local`) writes it to `.env` with `tools/canvas-token.rb` (SWM-206). |
+| `ANTHROPIC_API_KEY` | Only for `generate`; see [Quizzes](#quizzes). |
 | `TEST_STUDENT_PASSWORD` | Required when `course.yml` lists `sis_users`. |
 | `CANVAS_ACCOUNT_ID` | Optional, default `1`: the root account that receives the SIS Import. |
 
@@ -103,6 +134,8 @@ stdout is one JSON object: `course`, `target`, `course_id`, `changes` (`action` 
 | 3 | Canvas rejected part of the apply; rerunning is safe |
 | 4 | `delete` refused: not confirmed, or not a course this tool created |
 
+For `generate`: 2 is a missing key or a Claude API failure (finished quizzes are kept), 3 is one or more notes without a quiz, and 4 is not confirmed.
+
 ## Tests
 
 ```bash
@@ -110,4 +143,4 @@ tools/courses/.venv/bin/pip install -r tools/courses/requirements-dev.txt
 tools/courses/.venv/bin/python -m pytest -q tools/courses/tests
 ```
 
-The unit tests run `apply` against an in-memory fake Canvas (`tests/fake_canvas.py`). CI runs them in the "PR Regression: Static and Unit" check (`quick.yml`). "PR Regression: Full Stack and Student Quiz" (`deploy-test.yml`) applies a course twice against the real Canvas and runs `tests/live_check.py`; `tests/local/course-rebuild.sh` then deletes, re-adds and rebuilds courses there.
+The `generate` tests use the real `anthropic` package against a fake Claude API (`tests/fake_claude.py`) with hand-written replies, so they need no key and cost nothing. The other unit tests run `apply` against an in-memory fake Canvas (`tests/fake_canvas.py`). CI runs them in the "PR Regression: Static and Unit" check (`quick.yml`). "PR Regression: Full Stack and Student Quiz" (`deploy-test.yml`) applies a course twice against the real Canvas and runs `tests/live_check.py`; `tests/local/course-rebuild.sh` then deletes, re-adds and rebuilds courses there.

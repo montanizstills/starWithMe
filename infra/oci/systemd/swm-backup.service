@@ -1,0 +1,21 @@
+# Nightly off-VM backup (SWM-257). Installed by infra/oci/setup-offsite-backup.sh,
+# which fills in @USER@ and @DIR@. Log: journalctl -u swm-backup
+[Unit]
+Description=StarWithMe: encrypted backup to S3
+Wants=network-online.target
+After=network-online.target docker.service
+# Up to 3 tries a night
+StartLimitIntervalSec=6h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+User=@USER@
+WorkingDirectory=@DIR@
+ExecStart=@DIR@/start.sh --backup-offsite
+Restart=on-failure
+RestartSec=15min
+TimeoutStartSec=2h
+# Students first
+Nice=10
+IOSchedulingClass=idle
