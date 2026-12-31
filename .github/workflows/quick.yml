@@ -71,6 +71,9 @@ jobs:
           tools/courses/.venv/bin/pip install -q -r tools/courses/requirements-dev.txt
           tools/courses/.venv/bin/python -m pytest -q tools/courses/tests
 
+      - name: The private courses repo's way into staging (SWM-233)
+        run: PYTHON=tools/courses/.venv/bin/python tests/infra/courses-repo-staging.sh
+
       # No key and no call: shows what would be generated and its cost
       - name: Quiz generator dry run (SWM-221)
         run: tools/courses/courses generate courses/example-playwright-browser-use --dry-run
