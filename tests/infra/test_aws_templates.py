@@ -93,3 +93,8 @@ def test_budget_emails_before_and_after_the_money_is_spent():
     assert {a["Notification"]["NotificationType"] for a in alerts} == {"ACTUAL", "FORECASTED"}
     assert all(a["Subscribers"][0]["SubscriptionType"] == "EMAIL" for a in alerts)
     assert props["Budget"]["CostTypes"]["IncludeCredit"] is False, "credits would hide the real cost"
+
+
+def test_budget_email_can_be_changed():
+    # A new email replaces the budget. With a fixed name, the new one clashes with the old one.
+    assert "BudgetName" not in load("budget.yml")["Budget"]["Properties"]["Budget"]

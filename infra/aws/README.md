@@ -21,7 +21,7 @@ R=https://raw.githubusercontent.com/montanizstills/starWithMe/dev/infra
 ```
 
 1. **Account.** Use an account on the **Paid** plan. AWS [closes Free-plan accounts](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html) after 6 months, or sooner if the credits run out, and later deletes what is in them. If other things run in the account, a separate one for StarWithMe is safer. With a root user: turn on its two-step sign-in (MFA), and on the [Account page](https://console.aws.amazon.com/billing/home#/account) activate "IAM user and role access to Billing information", or step 2 is refused. Then use an everyday admin login, also with MFA, from here on.
-2. **Budget** (in [CloudShell](https://console.aws.amazon.com/cloudshell/home)). It emails; it doesn't stop spending. The number is dollars a month.
+2. **Budget** (in [CloudShell](https://console.aws.amazon.com/cloudshell/home)). It emails; it doesn't stop spending. The number is dollars a month. To change the email or the amount, run it again.
 
    ```
    bash <(curl -fsSL $R/aws/deploy.sh) budget you@example.com 1
