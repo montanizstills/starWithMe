@@ -163,6 +163,7 @@ jobs:
       # is what test-users/tiers.yml says. The password goes to curl from a file.
       - name: Test users per subscription tier (SWM-344)
         run: |
+          set -o pipefail
           tools/test-users.sh all 1 | tee tiers-first.txt
           echo "::add-mask::$(sed -n 's/^TEST_TIER_PASSWORD=//p' .env)"
           tools/test-users.sh all 1 | tee tiers-second.txt

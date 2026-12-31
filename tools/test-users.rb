@@ -20,9 +20,14 @@ abort "COUNT must be 1 to 50" unless (1..50).cover?(count)
 names = want == "all" ? tiers.keys : [want]
 names.each { |n| abort "No tier #{n}. Tiers: #{tiers.keys.join(', ')}" unless tiers.key?(n) }
 
+# On this Canvas image Account.default.id comes back as a global id
+# (10000000000001) while the row is id 1, so a pseudonym saved with
+# account: account fails its foreign key. Use the local id, as
+# tools/canvas-token.rb does. One root account, so no scoping by account.
 account = Account.default
+account_id = account.respond_to?(:local_id) ? account.local_id : account.id
 find_course = lambda do |sis|
-  account.all_courses.where(sis_source_id: sis).where.not(workflow_state: "deleted").first or
+  Course.where(sis_source_id: sis).where.not(workflow_state: "deleted").first or
     abort "No course with SIS id #{sis}. Apply it first (staging.sh inject, or tools/apply-example-course.sh)."
 end
 
@@ -35,11 +40,12 @@ names.each do |tier|
   (1..count).each do |i|
     login = format("test-%s-%02d", tier, i)
     name = format("Test %s %02d", tier.tr("-", " ").capitalize, i)
-    pseudonym = account.pseudonyms.active.find_by(unique_id: login)
+    pseudonym = Pseudonym.active.where(account_id: account_id).find_by(unique_id: login)
     made = pseudonym.nil?
     if made
       user = User.create!(name: name, sortable_name: name)
-      pseudonym = user.pseudonyms.build(account: account, unique_id: login, sis_user_id: login)
+      pseudonym = user.pseudonyms.build(unique_id: login, sis_user_id: login)
+      pseudonym.account_id = account_id
       pseudonym.password = pseudonym.password_confirmation = password
       pseudonym.save!
       user.register! unless user.registered?
