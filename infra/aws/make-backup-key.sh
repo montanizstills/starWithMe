@@ -11,6 +11,7 @@ set -euo pipefail
 
 NAME=BACKUP_AGE_KEY PROJECT=${PROJECT:-swm-local} KEYCHAIN_ITEM=${KEYCHAIN_ITEM:-swm-bws}
 die() { echo "$*" >&2; exit 1; }
+trap 'echo "Stopped by a problem on line $LINENO." >&2' ERR
 
 for c in age-keygen jq; do
   command -v "$c" >/dev/null && continue
@@ -29,7 +30,10 @@ existing=$(bws secret list "$project" -o json | jq --arg n "$NAME" '[.[] | selec
   die "Could not read the secrets in $PROJECT. Nothing was made."
 [ "$existing" = 0 ] || die "$NAME is already in $PROJECT. Nothing was changed."
 
-private=$(age-keygen 2>/dev/null | grep '^AGE-SECRET-KEY-1')
+# The classic kind of key. Since 1.4, age makes post-quantum ones by default,
+# which the age on the VM (Ubuntu 24.04) can't lock with. Before 1.3 there is no -pq.
+private=$( (age-keygen -pq=false 2>/dev/null || age-keygen 2>/dev/null) | grep '^AGE-SECRET-KEY-1') ||
+  die "age-keygen did not make a key this script knows. Nothing was saved."
 public=$(printf '%s\n' "$private" | age-keygen -y)
 id=$(bws secret create "$NAME" "$private" "$project" --note "Opens the staging backups. Public half: $public" -o json | jq -er .id) ||
   die "Bitwarden did not save the key, so don't use it. Does the machine account have 'Can read, write' on $PROJECT?"

@@ -22,6 +22,18 @@ FAKE
 printf '#!/bin/sh\necho good\n' > "$work/bin/security"; chmod +x "$work/bin/"*
 export PATH="$work/bin:$PATH"
 
+# The newest age makes a kind of key that the VM can't use, unless it is told not to
+real=$(command -v age-keygen)
+cat > "$work/bin/age-keygen" <<FAKE
+#!/bin/sh
+case "\$*" in
+  "") if [ -n "\$NEW_AGE" ]; then echo AGE-SECRET-KEY-PQ-1XXC4XS9; else "$real" -pq=false 2>/dev/null || "$real"; fi ;;
+  -pq=false) [ -n "\$NEW_AGE" ] || exit 2; [ "\$NEW_AGE" != odd ] || { echo AGE-SECRET-KEY-X-1ABC; exit; }; "$real" -pq=false 2>/dev/null || "$real" ;;
+  *) exec "$real" "\$@" ;;
+esac
+FAKE
+chmod +x "$work/bin/age-keygen"; export NEW_AGE=""
+
 pass=0 fail=0
 t() { local what=$1; shift; if "$@"; then pass=$((pass+1)); echo "  ok    $what"; else fail=$((fail+1)); echo "  FAIL  $what"; sed 's/^/        /' "$work/out"; fi; }
 run() { bash "$script" > "$work/out" 2>&1; rc=$?; }
@@ -33,6 +45,12 @@ BWS_ACCESS_TOKEN=bad run
 t "stops when the token is refused" bash -c "[ $rc = 1 ] && grep -q \"didn't accept\" '$work/out'"
 BROKEN=1 run
 t "notices a saved copy that doesn't match" bash -c "[ $rc = 1 ] && grep -q \"doesn't match\" '$work/out'"
+
+echo '[]' > "$STORE"; NEW_AGE=odd run
+t "says so when it doesn't know the kind of key" bash -c "[ $rc = 1 ] && grep -q 'Nothing was saved' '$work/out'"
+t "and saves nothing" [ "$(count)" = 0 ]
+NEW_AGE=1 run
+t "makes a classic key with the newest age" bash -c "[ $rc = 0 ] && jq -r '.[0].value' '$STORE' | grep -q '^AGE-SECRET-KEY-1'"
 
 echo '[]' > "$STORE"; run
 public=$(sed -n 's/^Public half, safe to share: //p' "$work/out")
