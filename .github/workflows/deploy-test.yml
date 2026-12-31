@@ -157,6 +157,45 @@ jobs:
           rm -f tokens
           exit "$rc"
 
+      # SWM-344: one test user per subscription tier against the real Canvas.
+      # Run twice (the second makes nothing new), each logs in with
+      # TEST_TIER_PASSWORD (a real login form post), and each tier's enrolment
+      # is what test-users/tiers.yml says. The password goes to curl from a file.
+      - name: Test users per subscription tier (SWM-344)
+        run: |
+          tools/test-users.sh all 1 | tee tiers-first.txt
+          echo "::add-mask::$(sed -n 's/^TEST_TIER_PASSWORD=//p' .env)"
+          tools/test-users.sh all 1 | tee tiers-second.txt
+          [ "$(awk 'NR>1 && $3=="yes"' tiers-second.txt | wc -l)" = 0 ] || { echo "second run made new users"; exit 1; }
+          umask 077; mkdir -p tiers
+          sed -n 's/^TEST_TIER_PASSWORD=//p' .env | tr -d '\n' > tiers/pw
+          ! grep -qFf tiers/pw tiers-first.txt tiers-second.txt || { echo "password printed"; exit 1; }
+          login() {
+            rm -f tiers/jar
+            auth="$(curl -s -c tiers/jar http://localhost:3000/login/canvas | sed -n 's/.*name="authenticity_token" value="\([^"]*\)".*/\1/p' | head -1)"
+            curl -s -o /dev/null -w '%{http_code}' -b tiers/jar -c tiers/jar http://localhost:3000/login/canvas \
+              --data-urlencode "authenticity_token=$auth" \
+              --data-urlencode "pseudonym_session[unique_id]=$1" \
+              --data-urlencode "pseudonym_session[password]@tiers/pw"
+          }
+          states() {
+            printf 'header = "Authorization: Bearer %s"\n' "$(sed -n 's/^CANVAS_API_TOKEN=//p' .env)" \
+              | curl -fsS -K - "http://localhost:3000/api/v1/users/sis_user_id:$1/enrollments?state%5B%5D=active&state%5B%5D=completed" \
+              | jq -r '[.[].enrollment_state] | sort | join(",")'
+          }
+          for tier in $(tools/test-users.sh list); do
+            code="$(login "test-$tier-01")"; got="$(states "test-$tier-01")"
+            echo "test-$tier-01: login HTTP $code, enrolments [$got]"
+            [ "$code" = 302 ] || { echo "test-$tier-01 cannot log in"; exit 1; }
+            case "$tier" in
+              visitor) want="" ;;
+              expired) want="completed" ;;
+              *) want="active" ;;
+            esac
+            [ "$got" = "$want" ] || { echo "test-$tier-01: want [$want]"; exit 1; }
+          done
+          rm -rf tiers
+
       # SWM-228: tools/rotate-admin-password.sh against the real Canvas. It
       # prints nothing; the old password and token stop working, the new ones
       # work (a real login form post), and the start.sh hook still applies the
