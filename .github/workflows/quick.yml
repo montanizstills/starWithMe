@@ -59,6 +59,8 @@ jobs:
           "$RUNNER_TEMP/aws/bin/pip" install -q -r tests/infra/requirements.txt
           VENV="$RUNNER_TEMP/aws" tests/infra/aws.sh
           VENV="$RUNNER_TEMP/aws" tests/local/offsite-backup.test.sh
+          tests/infra/make-backup-key.test.sh
+          tests/infra/check-backup-key.test.sh
 
       - name: Postman files hold no secrets and match the example course (SWM-190)
         run: tests/postman/static.sh
