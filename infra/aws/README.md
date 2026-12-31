@@ -8,12 +8,13 @@ What StarWithMe keeps on AWS, as code. Nothing here is live until a person runs 
 | `backup-storage.yml` | A private bucket for the encrypted staging backups, and the VM's user, which can add and read them but not delete | [SWM-304](https://star-with-me.atlassian.net/browse/SWM-304) |
 | `course-videos.yml` | A private bucket for course videos, CloudFront in front of it, and a role that lets the courses repo add new files only | [SWM-278](https://star-with-me.atlassian.net/browse/SWM-278) |
 | `deploy.sh` | Runs the three above from AWS CloudShell | |
+| `make-backup-key.sh` | The key that opens the backups, saved in Bitwarden from your Mac | [SWM-304](https://star-with-me.atlassian.net/browse/SWM-304) |
 
 CI checks the templates (`tests/infra/aws.sh`) and runs the whole backup against a stand-in for S3 (`tests/local/offsite-backup.test.sh`). The stand-in doesn't delete old copies, so check the 7 daily and 4 weekly rule on the real bucket: after about 10 nights, `./start.sh --fetch-offsite --list` should show 7 or 8 daily copies.
 
 ## Turn on the nightly staging backup
 
-Do these once, in order. In CloudShell and on the VM, first run:
+Do these once, in order. In CloudShell, on your Mac and on the VM, first run:
 
 ```
 R=https://raw.githubusercontent.com/montanizstills/starWithMe/dev/infra
@@ -32,13 +33,13 @@ R=https://raw.githubusercontent.com/montanizstills/starWithMe/dev/infra
    bash <(curl -fsSL $R/aws/deploy.sh) backups
    ```
 
-4. **Encryption key** (on your Mac). This copies a new key pair to the clipboard. Paste all of it in two places in Bitwarden: a secure note in your vault named `SWM / staging backup key`, and Secrets Manager, project `swm-local`, as `BACKUP_AGE_KEY`. Not in `swm-staging`, because the VM can read that one. **Without this key, no backup can ever be opened**, so also keep a copy outside Bitwarden, such as on paper with the recovery code.
+4. **Encryption key** (on your Mac). This makes the key pair and saves the private half in Bitwarden Secrets Manager, project `swm-local`, as `BACKUP_AGE_KEY`. It isn't in `swm-staging`, because the VM can read that one. The machine account `swm-mac-tools` needs **Can read, write** on `swm-local`. The script prints only the public half (`age1...`), which step 6 needs, and it won't replace a key that is already there.
 
    ```
-   brew install age; age-keygen 2>/dev/null | pbcopy
+   bash <(curl -fsSL $R/aws/make-backup-key.sh)
    ```
 
-   The line `# public key: age1...` holds the public half, which step 6 needs. Clear the clipboard afterwards with `pbcopy </dev/null`. Losing, leaking or changing the key: see the [Disaster recovery runbook](https://star-with-me.atlassian.net/wiki/spaces/STARWITHME/pages/3342337).
+   **Without this key, no backup can ever be opened**, so also keep a copy outside Bitwarden, such as on paper with the recovery code. Losing, leaking or changing the key: see the [Disaster recovery runbook](https://star-with-me.atlassian.net/wiki/spaces/STARWITHME/pages/3342337).
 5. **Access key** (CloudShell). Shown once. Save both values in Bitwarden Secrets Manager, project `swm-staging`, as `BACKUP_AWS_ACCESS_KEY_ID` and `BACKUP_AWS_SECRET_ACCESS_KEY`.
 
    ```
