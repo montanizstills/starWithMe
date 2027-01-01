@@ -15,9 +15,10 @@ export PROG=check-offsite
 . tools/lib/offsite.sh
 
 [ -n "$S3_BUCKET" ] || { echo "Not set up. The only copies of this data are on this machine (infra/aws/README.md)."; exit 1; }
-age=$(offsite_age daily) || { echo "Could not read the copies in S3, so their age is unknown."; exit 1; }
-[ "$age" != none ] || { echo "There is no copy in S3."; exit 1; }
+newest=$(offsite_newest daily) || { echo "Could not read the copies in S3, so their age is unknown."; exit 1; }
+[ "$newest" != none ] || { echo "There is no copy in S3."; exit 1; }
+age=$(offsite_since "$newest"); when=$(offsite_when "$newest")
 if [ "$age" -gt $((OFFSITE_MAX_HOURS * 3600)) ]; then
-  echo "The newest copy is $((age / 3600)) hours old (limit $OFFSITE_MAX_HOURS). On the VM: journalctl -u swm-backup"; exit 1
+  echo "The newest copy is $((age / 3600)) hours old (limit $OFFSITE_MAX_HOURS), made $when. On the VM: journalctl -u swm-backup"; exit 1
 fi
-echo "Newest copy: $((age / 3600))h $((age % 3600 / 60))m old (limit ${OFFSITE_MAX_HOURS}h)"
+echo "Newest copy: $when, $((age / 3600))H $((age % 3600 / 60))m old"

@@ -38,10 +38,28 @@ offsite_list() {
     | sort_by(-.t, .s) | .[] | "\(.t) \(.s) \(.Size) \(.VersionId)"' <<<"$json"
 }
 
-# Seconds since the newest copy in a set; "none" if there isn't one
-offsite_age() { # offsite_age <daily|weekly>
+# When the newest copy in a set was made, in epoch seconds; "none" if there isn't one
+offsite_newest() { # offsite_newest <daily|weekly>
   local list newest
   list=$(offsite_list) || return 1
   newest=$(awk -v s="$1" '$2 == s {print $1; exit}' <<<"$list")
-  if [ -n "$newest" ]; then echo $((${OFFSITE_NOW:-$(date +%s)} - newest)); else echo none; fi
+  echo "${newest:-none}"
+}
+
+# Seconds since an epoch time. The tests set OFFSITE_NOW to fake the age.
+offsite_since() { echo $((${OFFSITE_NOW:-$(date +%s)} - $1)); }
+
+# Seconds since the newest copy in a set; "none" if there isn't one
+offsite_age() { # offsite_age <daily|weekly>
+  local newest
+  newest=$(offsite_newest "$1") || return 1
+  if [ "$newest" = none ]; then echo none; else offsite_since "$newest"; fi
+}
+
+# 1798791480 -> 2027-01-01 03:18 EST (08:18UTC). The server's clock is UTC, the
+# team is on Eastern time. GNU date takes -d @N, macOS -r N.
+offsite_when() {
+  local utc
+  utc=$(date -u -d "@$1" +%H:%M 2>/dev/null || date -u -r "$1" +%H:%M)
+  echo "$(TZ=America/New_York date -d "@$1" '+%Y-%m-%d %H:%M %Z' 2>/dev/null || TZ=America/New_York date -r "$1" '+%Y-%m-%d %H:%M %Z') (${utc}UTC)"
 }
