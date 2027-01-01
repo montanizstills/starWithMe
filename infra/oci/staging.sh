@@ -7,6 +7,7 @@
 #   bash <(curl -fsSL <raw URL>) deploy  [ref] [image_tag]   default: dev latest
 #   bash <(curl -fsSL <raw URL>) inject  [ref] [course]      default: dev courses/example-playwright-browser-use
 #   bash <(curl -fsSL <raw URL>) student [ref]               default: dev
+#   bash <(curl -fsSL <raw URL>) users   [level|all|list] [count] subscribed test users, default: all 1
 #   bash <(curl -fsSL <raw URL>) status
 #   bash <(curl -fsSL <raw URL>) check                    proof for SWM-202 / SWM-36, no secrets
 #   bash <(curl -fsSL <raw URL>) smoke   [ref]               smoke tests on this stack (SWM-38, SWM-201)
@@ -115,6 +116,16 @@ case "$cmd" in
     PLAYWRIGHT_DEPS=1 tests/e2e/run.sh && echo "== PASSED. Report: $DIR/tests/e2e/test-results/junit.xml"
     ;;
 
+  users)
+    # Subscribed test users (SWM-344, Test users runbook, Confluence
+    # 11534337). Their shared password is TEST_TIER_PASSWORD in .env.
+    tier=${1:-all}; count=${2:-1}
+    checkout dev
+    [ -x tools/test-users.sh ] || { echo "tools/test-users.sh isn't on dev yet." >&2; exit 1; }
+    [ "$tier" = list ] || need_canvas
+    tools/test-users.sh "$tier" "$count"
+    ;;
+
   smoke)
     # SWM-38: the image and runtime smoke sections against this VM's stack,
     # over the Tailscale address. Includes the SWM-201 error-page check.
@@ -167,6 +178,6 @@ case "$cmd" in
     ;;
 
   *)
-    echo "Usage: staging.sh deploy [ref] [image_tag] | inject [ref] [course] | student [ref] | smoke [ref] | status | check"
+    echo "Usage: staging.sh deploy [ref] [image_tag] | inject [ref] [course] | student [ref] | users [level|all|list] [count] | smoke [ref] | status | check"
     ;;
 esac

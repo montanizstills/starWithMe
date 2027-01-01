@@ -9,19 +9,22 @@ What StarWithMe keeps on AWS, as code. Nothing here is live until a person runs 
 | `course-videos.yml` | A private bucket for course videos, CloudFront in front of it, and a role that lets the courses repo add new files only | [SWM-278](https://star-with-me.atlassian.net/browse/SWM-278) |
 | `deploy.sh` | Runs the three above from AWS CloudShell | |
 | `access.sh`, `access/` | People's logins: the groups and what each may do (`groups.json`, `groups.py`), and who is in them (`people.py`), and a health check (`check.py`) | [SWM-311](https://star-with-me.atlassian.net/browse/SWM-311) |
+| `make-backup-key.sh` | The key that opens the backups, saved in Bitwarden from your Mac | [SWM-304](https://star-with-me.atlassian.net/browse/SWM-304) |
+| `mac-login.sh` | Signs the AWS command line in on your Mac, as yourself, with no permanent key | [SWM-306](https://star-with-me.atlassian.net/browse/SWM-306) |
+| `check-backup-key.sh` | Proves that the key in Bitwarden opens the copy in AWS | [SWM-257](https://star-with-me.atlassian.net/browse/SWM-257) |
 
 CI checks the templates (`tests/infra/aws.sh`) and runs the whole backup against a stand-in for S3 (`tests/local/offsite-backup.test.sh`). The stand-in doesn't delete old copies, so check the 7 daily and 4 weekly rule on the real bucket: after about 10 nights, `./start.sh --fetch-offsite --list` should show 7 or 8 daily copies.
 
 ## Turn on the nightly staging backup
 
-Do these once, in order. In CloudShell and on the VM, first run:
+Do these once, in order. In CloudShell, on your Mac and on the VM, first run:
 
 ```
 R=https://raw.githubusercontent.com/montanizstills/starWithMe/dev/infra
 ```
 
 1. **Account.** Use an account on the **Paid** plan. AWS [closes Free-plan accounts](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html) after 6 months, or sooner if the credits run out, and later deletes what is in them. If other things run in the account, a separate one for StarWithMe is safer. With a root user: turn on its two-step sign-in (MFA), and on the [Account page](https://console.aws.amazon.com/billing/home#/account) activate "IAM user and role access to Billing information", or step 2 is refused. Then use an everyday admin login, also with MFA, from here on.
-2. **Budget** (in [CloudShell](https://console.aws.amazon.com/cloudshell/home)). It emails; it doesn't stop spending. The number is dollars a month.
+2. **Budget** (in [CloudShell](https://console.aws.amazon.com/cloudshell/home)). It emails; it doesn't stop spending. The number is dollars a month. To change the email or the amount, run it again.
 
    ```
    bash <(curl -fsSL $R/aws/deploy.sh) budget you@example.com 1
@@ -33,13 +36,13 @@ R=https://raw.githubusercontent.com/montanizstills/starWithMe/dev/infra
    bash <(curl -fsSL $R/aws/deploy.sh) backups
    ```
 
-4. **Encryption key** (on your Mac). This copies a new key pair to the clipboard. Paste all of it in two places in Bitwarden: a secure note in your vault named `SWM / staging backup key`, and Secrets Manager, project `swm-local`, as `BACKUP_AGE_KEY`. Not in `swm-staging`, because the VM can read that one. **Without this key, no backup can ever be opened**, so also keep a copy outside Bitwarden, such as on paper with the recovery code.
+4. **Encryption key** (on your Mac). This makes the key pair and saves the private half in Bitwarden Secrets Manager, project `swm-local`, as `BACKUP_AGE_KEY`. It isn't in `swm-staging`, because the VM can read that one. The machine account `swm-mac-tools` needs **Can read, write** on `swm-local`. The script prints only the public half (`age1...`), which step 6 needs, and it won't replace a key that is already there.
 
    ```
-   brew install age; age-keygen 2>/dev/null | pbcopy
+   bash <(curl -fsSL $R/aws/make-backup-key.sh)
    ```
 
-   The line `# public key: age1...` holds the public half, which step 6 needs. Clear the clipboard afterwards with `pbcopy </dev/null`. Losing, leaking or changing the key: see the [Disaster recovery runbook](https://star-with-me.atlassian.net/wiki/spaces/STARWITHME/pages/3342337).
+   **Without this key, no backup can ever be opened**, so also keep a copy outside Bitwarden, such as on paper with the recovery code. Losing, leaking or changing the key: see the [Disaster recovery runbook](https://star-with-me.atlassian.net/wiki/spaces/STARWITHME/pages/3342337).
 5. **Access key** (CloudShell). Shown once. Save both values in Bitwarden Secrets Manager, project `swm-staging`, as `BACKUP_AWS_ACCESS_KEY_ID` and `BACKUP_AWS_SECRET_ACCESS_KEY`.
 
    ```
@@ -89,6 +92,17 @@ BWS_ACCESS_TOKEN=$(security find-generic-password -s swm-bws -w) bws secret get 
 ```
 
 Never put the private key on the VM. Without it, a stolen VM can't open the backups, and it can't delete them either.
+
+## Prove that the key opens the copy in AWS
+
+On your Mac, without touching the VM. Do it after every key change, and at every restore drill.
+
+```
+bash <(curl -fsSL $R/aws/mac-login.sh) <account number>   # once, and when the login expires: opens the browser
+bash <(curl -fsSL $R/aws/check-backup-key.sh)             # ends with "KEY WORKS"
+```
+
+It downloads the newest copy, opens it with the key from Bitwarden without showing or saving either, and compares the contents with the fingerprints made on the server. In the browser instead: S3, the bucket, `daily/`, tick the file, **Download**, then give that file to the second command. It doesn't show that Canvas starts from the backup. Only `./start.sh --restore-drill` does. The same thing step by step, by browser and by command: the [Disaster recovery runbook](https://star-with-me.atlassian.net/wiki/spaces/STARWITHME/pages/3342337).
 
 ## Course videos
 

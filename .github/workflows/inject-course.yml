@@ -6,6 +6,10 @@
 # admin API token inside the VM's web container (replacing the previous one),
 # masks it, and deletes it at the end. The test student's password comes from
 # the `staging` environment secret TEST_STUDENT_PASSWORD.
+#
+# The private courses repo calls this same workflow (workflow_call, SWM-233), so
+# there is one way into staging. It passes its own secrets, because a private
+# repo on GitHub Free has no environment secrets.
 name: inject-course
 
 on:
@@ -23,6 +27,34 @@ on:
         description: Apply a second time and fail unless it reports 0 changes
         type: boolean
         default: true
+  workflow_call:
+    inputs:
+      ref:
+        description: Branch, tag or commit of the calling repo to take the course files from (default, the one that started the run)
+        type: string
+        default: ''
+      tool_ref:
+        description: Commit of starWithMe to take the courses tool from
+        type: string
+        required: true
+      course:
+        description: Course folder in the calling repo, under courses/
+        type: string
+        required: true
+      check_rerun:
+        type: boolean
+        default: true
+    secrets:
+      STAGING_HOST:
+        required: true
+      STAGING_SSH_KEY:
+        required: true
+      TS_OAUTH_CLIENT_ID:
+        required: true
+      TS_OAUTH_SECRET:
+        required: true
+      TEST_STUDENT_PASSWORD:
+        required: false
 
 permissions:
   contents: read
@@ -34,29 +66,53 @@ concurrency:
 jobs:
   inject:
     runs-on: ubuntu-latest
-    environment: staging
+    # Empty (no environment) when the private courses repo calls this
+    environment: ${{ github.repository == 'montanizstills/starWithMe' && 'staging' || '' }}
     timeout-minutes: 30
     env:
       COURSE: ${{ inputs.course }}
       STAGING_HOST: ${{ secrets.STAGING_HOST }}
       STAGING_USER: ${{ vars.STAGING_USER || 'ubuntu' }}
       STAGING_DIR: ${{ vars.STAGING_DIR || 'starWithMe' }}
-      TOKEN_PURPOSE: starWithMe staging (inject-course workflow)
+      TOKEN_PURPOSE: staging inject-course (${{ github.repository }})
     steps:
       - name: Check inputs
         run: |
           [[ "$COURSE" =~ ^courses/[A-Za-z0-9._-]+$ ]] || { echo "Course must be a folder under courses/: $COURSE"; exit 1; }
 
-      - uses: actions/checkout@v4
+      - name: Get the course files
+        uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
+          path: content
+          persist-credentials: false
+
+      - name: Get the courses tool
+        uses: actions/checkout@v4
+        with:
+          repository: montanizstills/starWithMe
+          ref: ${{ inputs.tool_ref || inputs.ref }}
+          path: tool
+          persist-credentials: false
 
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
       - name: Validate the course files
-        run: tools/courses/courses validate "$COURSE"
+        run: tool/tools/courses/courses validate "content/$COURSE"
+
+      - name: Check the staging secrets are set
+        env:
+          STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          TS_OAUTH_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
+        run: |
+          missing=0
+          for name in STAGING_HOST STAGING_SSH_KEY TS_OAUTH_CLIENT_ID TS_OAUTH_SECRET; do
+            [ -n "${!name}" ] || { echo "Missing secret: $name (run infra/oci/set-staging-secrets.sh)"; missing=1; }
+          done
+          exit "$missing"
 
       - name: Join the tailnet
         uses: tailscale/github-action@v3
@@ -86,7 +142,7 @@ jobs:
         run: |
           # tools/canvas-token.rb (from the checked-out ref) also sets up Canvas's
           # default developer key, without which tokens are refused with 401 on this image.
-          out=$(ssh staging "cd '$STAGING_DIR' && docker compose -f docker-compose.yml -f docker-compose.cloud.yml exec -T -e TOKEN_PURPOSE='$TOKEN_PURPOSE' web bundle exec rails runner \"\$(cat)\" 2>/dev/null" < tools/canvas-token.rb) \
+          out=$(ssh staging "cd '$STAGING_DIR' && docker compose -f docker-compose.yml -f docker-compose.cloud.yml exec -T -e TOKEN_PURPOSE='$TOKEN_PURPOSE' web bundle exec rails runner \"\$(cat)\" 2>/dev/null" < tool/tools/canvas-token.rb) \
             || { echo "Could not reach the web container on staging"; exit 1; }
           token=$(sed -n 's/^TOKEN=//p' <<<"$out" | tail -1)
           unset out
@@ -100,16 +156,16 @@ jobs:
           CANVAS_URL: http://${{ secrets.STAGING_HOST }}:3000
           TEST_STUDENT_PASSWORD: ${{ secrets.TEST_STUDENT_PASSWORD }}
         run: |
-          tools/courses/courses apply "$COURSE" --target staging > apply-report.json
+          tool/tools/courses/courses apply "content/$COURSE" --target staging > apply-report.json
           python -m json.tool apply-report.json
 
       - name: Apply again (must report 0 changes)
-        if: inputs.check_rerun
+        if: ${{ inputs.check_rerun }}
         env:
           CANVAS_URL: http://${{ secrets.STAGING_HOST }}:3000
           TEST_STUDENT_PASSWORD: ${{ secrets.TEST_STUDENT_PASSWORD }}
         run: |
-          tools/courses/courses apply "$COURSE" --target staging > apply-report-rerun.json
+          tool/tools/courses/courses apply "content/$COURSE" --target staging > apply-report-rerun.json
           python - <<'PY'
           import json, sys
           r = json.load(open("apply-report-rerun.json"))

@@ -47,6 +47,9 @@ jobs:
       - name: rotate-admin-password with a fake Canvas (SWM-228)
         run: tests/local/rotate-admin-password.test.sh
 
+      - name: Subscribed test users, with a fake Canvas (SWM-344)
+        run: tests/local/test-users.test.sh
+
       - name: Backup and restore with a stand-in Canvas (SWM-213)
         run: tests/local/backup-restore.test.sh
 
@@ -59,6 +62,8 @@ jobs:
           "$RUNNER_TEMP/aws/bin/pip" install -q -r tests/infra/requirements.txt
           VENV="$RUNNER_TEMP/aws" tests/infra/aws.sh
           VENV="$RUNNER_TEMP/aws" tests/local/offsite-backup.test.sh
+          tests/infra/make-backup-key.test.sh
+          tests/infra/check-backup-key.test.sh
 
       - name: Postman files hold no secrets and match the example course (SWM-190)
         run: tests/postman/static.sh
@@ -68,6 +73,9 @@ jobs:
           python -m venv tools/courses/.venv
           tools/courses/.venv/bin/pip install -q -r tools/courses/requirements-dev.txt
           tools/courses/.venv/bin/python -m pytest -q tools/courses/tests
+
+      - name: The private courses repo's way into staging (SWM-233)
+        run: PYTHON=tools/courses/.venv/bin/python tests/infra/courses-repo-staging.sh
 
       # No key and no call: shows what would be generated and its cost
       - name: Quiz generator dry run (SWM-221)
