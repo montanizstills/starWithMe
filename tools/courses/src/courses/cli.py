@@ -2,15 +2,16 @@
 courses apply <folder> --target local|staging
 courses apply --all [<folder of courses>] --target local|staging
 courses delete <folder> --target local|staging [--yes]
+courses lessons <notes folder> --into <folder> [--only 001] [--dry-run] [--yes]
 courses generate <folder> [--only 001] [--dry-run] [--yes]
 
 stdout carries exactly one JSON object; progress and errors go to stderr.
 Exit codes (SWM-205): 0 success, 1 validation error (Canvas not called),
 2 configuration error (missing variable, Canvas unreachable, token refused),
 3 Canvas rejected part of the work (rerunning is safe), 4 delete refused
-(not confirmed, or not a course this tool created; SWM-224). generate (SWM-221)
-uses the same codes: 2 = no key, or the Claude API failed; 3 = some notes got no
-quiz (rerunning is safe); 4 = not confirmed.
+(not confirmed, or not a course this tool created; SWM-224). lessons and
+generate (SWM-221) use the same codes: 2 = no key, or the Claude API failed;
+3 = some notes got no lesson or quiz (rerunning is safe); 4 = not confirmed.
 """
 from __future__ import annotations
 
@@ -196,8 +197,30 @@ def cmd_delete(args) -> int:
         return 3
 
 
+def pick(course, only):
+    """The lessons named with --only, or all of them; None if one doesn't exist."""
+    unknown = [o for o in only or [] if not any(o in (l.id, l.id[:3]) for l in course.lessons)]
+    if unknown:
+        print(f"error: no lesson {', '.join(unknown)} in {course.sis_id}", file=sys.stderr)
+        return None
+    return [l for l in course.lessons if not only or l.id in only or l.id[:3] in only]
+
+
+def confirm_spend() -> bool:
+    print("Spend this on the Claude API? [y/N] ", end="", file=sys.stderr, flush=True)
+    if sys.stdin.readline().strip().lower() in ("y", "yes"):
+        return True
+    print("\nrefused: not confirmed (answer y, or pass --yes). The Claude API was not called.", file=sys.stderr)
+    return False
+
+
+def usage_of(client):
+    return {"input_tokens": client.input_tokens, "output_tokens": client.output_tokens,
+            "estimated_usd": round(client.usd, 4)} if client else None
+
+
 def cmd_generate(args) -> int:
-    from . import claude_writer, generate as g
+    from . import claude_api, claude_writer, generate as g
 
     course = load_course(args.folder)
     if course.errors:
@@ -205,13 +228,9 @@ def cmd_generate(args) -> int:
             print(issue, file=sys.stderr)
         print(f"invalid: {len(course.errors)} error(s); nothing was generated", file=sys.stderr)
         return 1
-    lessons = course.lessons
-    if args.only:
-        unknown = [o for o in args.only if not any(o in (l.id, l.id[:3]) for l in lessons)]
-        if unknown:
-            print(f"error: no lesson {', '.join(unknown)} in {course.sis_id}", file=sys.stderr)
-            return 1
-        lessons = [l for l in lessons if l.id in args.only or l.id[:3] in args.only]
+    lessons = pick(course, args.only)
+    if lessons is None:
+        return 1
 
     results = {l.id: {"id": l.id, "status": g.status_of(l)} for l in lessons}
     todo = [l for l in lessons if results[l.id]["status"] in (g.NEW, g.CHANGED)]
@@ -219,12 +238,11 @@ def cmd_generate(args) -> int:
         note = "; its note changed after the review, so check it by hand" if r["status"] == g.STALE else ""
         print(f"{r['status']}: {r['id']}{note}", file=sys.stderr)
 
-    writer, error = None, None
+    client, error = None, None
 
     def finish(code: int) -> int:
-        report = {"course": course.sis_id, "model": claude_writer.MODEL, "lessons": list(results.values()),
-                  "usage": {"input_tokens": writer.input_tokens, "output_tokens": writer.output_tokens,
-                            "estimated_usd": round(writer.usd, 4)} if writer else None}
+        report = {"course": course.sis_id, "model": claude_api.MODEL, "lessons": list(results.values()),
+                  "usage": usage_of(client)}
         emit({**report, "error": error} if error else report)
         return code
 
@@ -232,19 +250,17 @@ def cmd_generate(args) -> int:
         print("nothing to generate; the Claude API was not called", file=sys.stderr)
         return finish(0)
     likely, most = claude_writer.estimate_usd([(course.folder / l.file).read_text(encoding="utf-8") for l in todo])
-    cost = f"{len(todo)} quiz(zes) with {claude_writer.MODEL}: about ${likely:.2f}, at most about ${most:.2f}"
+    cost = f"{len(todo)} quiz(zes) with {claude_api.MODEL}: about ${likely:.2f}, at most about ${most:.2f}"
     print(cost, file=sys.stderr)
     if args.dry_run:
         print("dry run; the Claude API was not called", file=sys.stderr)
         return finish(0)
 
     try:
-        writer = claude_writer.ClaudeWriter(os.environ)
-        if not args.yes:
-            print("Spend this on the Claude API? [y/N] ", end="", file=sys.stderr, flush=True)
-            if sys.stdin.readline().strip().lower() not in ("y", "yes"):
-                print("\nrefused: not confirmed (answer y, or pass --yes). The Claude API was not called.", file=sys.stderr)
-                return 4
+        client = claude_api.ClaudeClient(os.environ)
+        writer = claude_writer.ClaudeWriter(client)
+        if not (args.yes or confirm_spend()):
+            return 4
         for lesson in todo:  # each file is saved at once, so a stopped run loses nothing
             result = results[lesson.id]
             try:
@@ -256,8 +272,71 @@ def cmd_generate(args) -> int:
         error = redact(e)
         print(f"error: {error}", file=sys.stderr)
         return finish(2)
-    print(f"used about ${writer.usd:.2f}. Review each new quiz, then set reviewed: true in it", file=sys.stderr)
+    print(f"used about ${client.usd:.2f}. Review each new quiz, then set reviewed: true in it", file=sys.stderr)
     return finish(3 if any(r["status"] == g.FAILED for r in results.values()) else 0)
+
+
+def cmd_lessons(args) -> int:
+    from . import claude_api, claude_lessons, lessons as ls
+
+    notes = load_course(args.notes)
+    into = Path(args.into)
+    if Path(args.notes).resolve() == into.resolve():
+        print("error: the notes and the lessons need different folders", file=sys.stderr)
+        return 1
+    if not into.is_dir():
+        print(f"error: {into} is not a folder", file=sys.stderr)
+        return 1
+    if notes.errors:
+        for issue in notes.errors:
+            print(issue, file=sys.stderr)
+        print(f"invalid: {len(notes.errors)} error(s); nothing was written", file=sys.stderr)
+        return 1
+    picked = pick(notes, args.only)
+    if picked is None:
+        return 1
+
+    results = {n.id: {"id": n.id, "status": ls.status_of(n, into / n.file)} for n in picked}
+    for r in results.values():
+        why = {ls.EDITED: "; its notes changed, but someone edited the lesson, so update it by hand",
+               ls.TOO_SHORT: "; too few words to make a lesson from"}.get(r["status"], "")
+        print(f"{r['status']}: {r['id']}{why}", file=sys.stderr)
+    todo = [n for n in picked if results[n.id]["status"] in (ls.NEW, ls.CHANGED)]
+    client, error = None, None
+
+    def finish(code: int) -> int:
+        report = {"course": into.resolve().name, "model": claude_api.MODEL, "lessons": list(results.values()), "usage": usage_of(client)}
+        emit({**report, "error": error} if error else report)
+        return code
+
+    if not todo:
+        print("nothing to write; the Claude API was not called", file=sys.stderr)
+        return finish(0)
+    likely, most = claude_lessons.estimate_usd([ls.note_text(notes, n) for n in todo])
+    print(f"{len(todo)} lesson(s) with {claude_api.MODEL}: about ${likely:.2f}, at most about ${most:.2f}", file=sys.stderr)
+    if args.dry_run:
+        print("dry run; the Claude API was not called", file=sys.stderr)
+        return finish(0)
+    try:
+        client = claude_api.ClaudeClient(os.environ)
+        writer = claude_lessons.ClaudeLessonWriter(client)
+        if not (args.yes or confirm_spend()):
+            return 4
+        for note in todo:  # each file is saved at once, so a stopped run loses nothing
+            result = results[note.id]
+            try:
+                result.update(status=ls.WRITTEN, **ls.write_lesson(notes, note, into / note.file, writer))
+            except ls.LessonError as e:
+                result.update(status=ls.FAILED, reason=str(e))
+            hard = result.get("reading_grade", 0) > ls.MAX_GRADE
+            print(f"{result['status']}: {note.id}" + (f": {result['reason']}" if "reason" in result else "")
+                  + (f": reads at grade {result['reading_grade']}, harder than high school" if hard else ""), file=sys.stderr)
+    except ConfigError as e:
+        error = redact(e)
+        print(f"error: {error}", file=sys.stderr)
+        return finish(2)
+    print(f"used about ${client.usd:.2f}. Review each lesson, starting with the list at the top of its file", file=sys.stderr)
+    return finish(3 if any(r["status"] == ls.FAILED for r in results.values()) else 0)
 
 
 def main(argv=None) -> int:
@@ -284,6 +363,13 @@ def main(argv=None) -> int:
     g.add_argument("--dry-run", action="store_true", help="show what would be generated and its cost, without calling the Claude API")
     g.add_argument("--yes", action="store_true", help="don't ask before spending")
     g.set_defaults(func=cmd_generate)
+    l = sub.add_parser("lessons", help="write a lesson from each new or changed raw note, for a person to review; costs money (SWM-354)")
+    l.add_argument("notes", help="the folder with the raw numbered notes")
+    l.add_argument("--into", required=True, metavar="FOLDER", help="the course folder the lessons go in")
+    l.add_argument("--only", action="append", metavar="NNN", help="just this note (001 or its full id); can be repeated")
+    l.add_argument("--dry-run", action="store_true", help="show what would be written and its cost, without calling the Claude API")
+    l.add_argument("--yes", action="store_true", help="don't ask before spending")
+    l.set_defaults(func=cmd_lessons)
     args = p.parse_args(argv)
     if args.command == "apply" and not args.folder and not args.all:
         a.error("give a course folder, or --all")

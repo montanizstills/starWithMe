@@ -9,19 +9,7 @@ import yaml
 
 from courses import cli
 from courses.model import load_course
-from fake_claude import QUESTIONS, FakeClaude, api_error, reply
-
-KEY = "sk-ant-test-1234567890"
-
-
-@pytest.fixture
-def claude(monkeypatch):
-    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
-        monkeypatch.delenv(name, raising=False)
-    with FakeClaude() as fake:
-        monkeypatch.setenv("ANTHROPIC_BASE_URL", fake.url)
-        monkeypatch.setenv("ANTHROPIC_API_KEY", KEY)
-        yield fake
+from fake_claude import KEY, QUESTIONS, api_error, reply
 
 
 @pytest.fixture

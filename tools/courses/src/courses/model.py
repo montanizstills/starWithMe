@@ -20,6 +20,7 @@ import yaml
 from jsonschema import Draft202012Validator
 
 from .media import LOCK_FILE, load_lock
+from .render import markdown_problems
 
 NOTE_RE = re.compile(r"^(?P<num>\d+)-(?P<slug>.+)\.md$")
 QUIZ_RE = re.compile(r"^(?P<num>\d+)-(?P<slug>.+)\.quiz\.yml$")
@@ -309,6 +310,7 @@ def load_course(folder) -> Course:
         if not title:
             issues.append(Issue("error", name, "", "no heading: the note's first heading is the lesson title"))
             title = note_id
+        issues.extend(Issue("warning", name, "", f"will look broken in Canvas: {p}") for p in markdown_problems(body))
         lesson = Lesson(id=note_id, number=num, file=name, title=title, body=body, front_matter=front,
                         content_hash=hashlib.sha256(raw).hexdigest())
         if note_id in quiz_files:

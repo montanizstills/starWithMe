@@ -4,6 +4,7 @@
 #   tools/courses/courses apply <course-folder> --target local|staging
 #   tools/courses/courses apply --all [<folder of courses>] --target local|staging
 #   tools/courses/courses delete <course-folder> --target local|staging [--yes]
+#   tools/courses/courses lessons <notes-folder> --into <course-folder> [--only 001] [--dry-run] [--yes]
 #   tools/courses/courses generate <course-folder> [--only 001] [--dry-run] [--yes]
 # Creates tools/courses/.venv on first use (and again when requirements.txt
 # changes), then runs `python -m courses` from tools/courses/src. Needs Python 3.11+.
@@ -31,7 +32,7 @@ setup() {
   echo "$want" > "$stamp"
 }
 setup requirements.txt
-# Only generate talks to the Claude API, so the other commands don't install its package
-if [ "${1:-}" = generate ]; then setup requirements-generate.txt; fi
+# Only these two talk to the Claude API, so the other commands don't install its package
+case "${1:-}" in lessons|generate) setup requirements-generate.txt ;; esac
 
 PYTHONPATH="$here/src${PYTHONPATH:+:$PYTHONPATH}" exec "$venv/bin/python" -m courses "$@"
