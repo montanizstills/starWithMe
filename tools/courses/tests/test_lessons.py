@@ -8,7 +8,7 @@ import pytest
 import yaml
 
 from courses import cli
-from courses.lessons import reading_grade
+from courses.lessons import empty_sections, reading_grade
 from courses.model import load_course
 from courses.render import markdown_problems, md_to_html
 from fake_claude import KEY, LESSON, api_error, reply
@@ -109,6 +109,26 @@ def test_a_lesson_edited_during_the_call_is_left_alone(claude, folders, capsys):
     claude.on_request = lambda: path.write_text("# Mine\n")
     code, report, _ = lessons(capsys, folders, "--yes")
     assert code == 3 and "was edited" in report["lessons"][0]["reason"] and path.read_text() == "# Mine\n"
+
+
+def test_an_empty_section_is_listed_for_the_reviewer_and_never_filled(claude, folders, capsys):
+    (folders[0] / "001-hello.md").write_text("# Hello\n\n## Classes\n<!-- insert -->\n\n" + NOTES)
+    code, report, _ = lessons(capsys, folders, "--yes")
+    text = (folders[1] / "001-hello.md").read_text()
+    assert code == 0 and report["lessons"][0]["to_check"] == 3
+    assert "# - EMPTY in the notes, so not taught: Classes" in text and "Classes" not in text.split("\n---\n")[1]
+    assert "Never fill it in" in json.dumps(claude.requests[0]["body"]["system"])
+
+
+@pytest.mark.parametrize("notes,empty", [
+    ("# Title\n\n## One\n\n## Two\ntext", ["One"]),
+    ("# Title\n\n## **Last:**\n- \n", ["Last"]),
+    ("# Title\n\n## Parent\n### Child\ntext", []),
+    ("# Title\n\n## At rest: BitLocker\n## Two\ntext", []),
+    ("# Title\n\n## Code\n```\n# a comment\n```\n", []),
+])
+def test_which_sections_are_empty(notes, empty):
+    assert empty_sections(notes) == empty
 
 
 def test_notes_with_almost_no_words_are_skipped(claude, folders, capsys):

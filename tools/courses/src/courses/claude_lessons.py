@@ -19,6 +19,7 @@ Who you write for: a high-school student, or an adult who reads at that level. A
 What to teach:
 - Cover everything the notes cover, in the order that is easiest to learn, which may not be the order of the notes.
 - The notes decide the topic. You may add what a beginner needs to understand them, but don't add new topics.
+- A heading with nothing under it is a section the person hasn't written yet. Never fill it in: don't teach it, don't name it, and don't ask about it.
 - Fix typos silently. If the notes state something wrong, teach the correct version.
 - Don't invent statistics, quotes, laws, or events about real companies. Make up small situations with made-up names instead.
 

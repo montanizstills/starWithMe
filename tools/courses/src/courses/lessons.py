@@ -23,7 +23,8 @@ WRITTEN, FAILED = "written", "failed"
 MIN_WORDS = 30  # fewer than this and the lesson would be made up
 MAX_GRADE = 12.0  # the last year of US high school
 
-KINDS = {"added": "ADDED, not in the notes", "corrected": "CORRECTED", "unclear": "UNCLEAR in the notes"}
+KINDS = {"added": "ADDED, not in the notes", "corrected": "CORRECTED", "unclear": "UNCLEAR in the notes",
+         "empty": "EMPTY in the notes, so not taught"}
 
 
 class LessonError(Exception):
@@ -32,6 +33,20 @@ class LessonError(Exception):
 
 def note_text(notes: Course, note: Lesson) -> str:
     return (notes.folder / note.file).read_bytes().decode("utf-8")
+
+
+def empty_sections(text: str) -> list:
+    """Headings of the notes with nothing under them yet. The owner fills those in, never the writer."""
+    text = re.sub(r"```.*?```", lambda m: m[0].replace("#", "x"), re.sub(r"<!--.*?-->", "", text, flags=re.S), flags=re.S)
+    parts = re.split(r"^[ \t]*(#{1,6})[ \t]+(.*)$", split_note(text)[2], flags=re.M)[1:]
+    found = []
+    for n, (marks, heading, under) in enumerate(zip(parts[::3], parts[1::3], parts[2::3])):
+        title = n == 0 and marks == "#"
+        has_parts = len(parts) > 3 * n + 3 and len(parts[3 * n + 3]) > len(marks)
+        says_something = re.search(r":\W*\w", heading)  # "## At rest: BitLocker, FileVault"
+        if not (title or has_parts or says_something or re.search(r"\w", under)):
+            found.append(heading.strip(" *:"))
+    return found
 
 
 def status_of(note: Lesson, path: Path) -> str:
@@ -53,19 +68,21 @@ def write_lesson(notes: Course, note: Lesson, path: Path, writer) -> dict:
     """Writes the lesson file. Returns {"reading_grade", "to_check"}."""
     before = path.read_bytes() if path.exists() else None
     front = {k: v for k, v in _read(path)[0].items() if k != "lesson"} if before else {}
-    lesson = writer.write(note_text(notes, note))
+    text = note_text(notes, note)
+    lesson = writer.write(text)
+    to_check = [{"kind": "empty", "what": heading} for heading in empty_sections(text)] + lesson["for_reviewer"]
     body = render(lesson)
     problems = markdown_problems(split_note(body)[2])
     if problems:
         raise LessonError("the reply would look broken in Canvas: " + "; ".join(problems))
     front["lesson"] = {"notes_hash": f"sha256:{note.content_hash}", "text_hash": _hash(body)}
-    text = f"---\n{_for_reviewer(lesson, note, writer.model)}{yaml.safe_dump(front, sort_keys=False, allow_unicode=True)}---\n{body}"
+    text = f"---\n{_for_reviewer(to_check, note, writer.model)}{yaml.safe_dump(front, sort_keys=False, allow_unicode=True)}---\n{body}"
     if (path.read_bytes() if path.exists() else None) != before:
         raise LessonError(f"{path.name} was edited while its lesson was being written, so it was left alone")
     tmp = path.with_name(f".{path.name}.tmp")
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, path)
-    return {"reading_grade": reading_grade(body), "to_check": len(lesson["for_reviewer"])}
+    return {"reading_grade": reading_grade(body), "to_check": len(to_check)}
 
 
 def render(lesson: dict) -> str:
@@ -83,13 +100,13 @@ def render(lesson: dict) -> str:
     return "\n\n".join(parts) + "\n"
 
 
-def _for_reviewer(lesson: dict, note: Lesson, model: str) -> str:
+def _for_reviewer(to_check: list, note: Lesson, model: str) -> str:
     """YAML comments, so they stay in the file and never reach Canvas."""
     lines = [f"Written from the notes {note.file} by `courses lessons`, model {model}.",
              "Edit anything below: a lesson you changed is never overwritten."]
-    if lesson["for_reviewer"]:
+    if to_check:
         lines.append("Check these first:")
-        lines += [f"- {KINDS[r['kind']]}: {_line(r['what'])}" for r in lesson["for_reviewer"]]
+        lines += [f"- {KINDS[r['kind']]}: {_line(r['what'])}" for r in to_check]
     return "".join(f"# {l}\n" for l in lines)
 
 

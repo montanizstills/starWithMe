@@ -72,7 +72,9 @@ Every lesson has the same parts, in this order: what you will be able to do, why
 | `too_short` | Skipped: fewer than 30 words of notes, so the lesson would be made up. |
 | `written`, `failed` | What happened to the `new` and `changed` ones. Running again retries only the failed ones. |
 
-**To review:** the comments at the top of each lesson list what Claude added, corrected or found unclear (`to_check` in the output counts them). They never reach Canvas. `reading_grade` is the US school grade of the text by the Flesch-Kincaid formula. It is approximate, and technical terms push it up. Above 12 the command says so. The pull request is the review: `apply` loads any lesson in the course folder.
+**To review:** the comments at the top of each lesson list what Claude added, corrected or found unclear, and which sections are empty in the notes (`to_check` in the output counts them). They never reach Canvas. `reading_grade` is the US school grade of the text by the Flesch-Kincaid formula. It is approximate, and technical terms push it up. Above 12 the command says so. The pull request is the review: `apply` loads any lesson in the course folder.
+
+**Empty sections stay empty.** A heading with nothing under it is never taught, named in the lesson or asked about. Write the section in your notes and run the command again to get it into the lesson.
 
 `src/courses/lessons.py` decides what to write, lays out the page and owns the files. `src/courses/claude_lessons.py` holds the instructions and the answer format.
 
