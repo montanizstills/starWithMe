@@ -68,7 +68,7 @@ jobs:
       - name: Postman files hold no secrets and match the example course (SWM-190)
         run: tests/postman/static.sh
 
-      - name: courses tool unit tests (SWM-204, SWM-205, SWM-220, SWM-221, SWM-224)
+      - name: courses tool unit tests (SWM-204, SWM-205, SWM-220, SWM-221, SWM-224, SWM-354)
         run: |
           python -m venv tools/courses/.venv
           tools/courses/.venv/bin/pip install -q -r tools/courses/requirements-dev.txt
@@ -80,6 +80,11 @@ jobs:
       # No key and no call: shows what would be generated and its cost
       - name: Quiz generator dry run (SWM-221)
         run: tools/courses/courses generate courses/example-playwright-browser-use --dry-run
+
+      - name: Lesson writer dry run (SWM-354)
+        run: |
+          mkdir "$RUNNER_TEMP/lessons"
+          tools/courses/courses lessons courses/example-playwright-browser-use --into "$RUNNER_TEMP/lessons" --dry-run
 
       - name: Validate every course folder
         run: |

@@ -26,3 +26,15 @@ def forget_secrets():
     from courses import canvas
     yield
     canvas._SECRETS.clear()
+
+
+@pytest.fixture
+def claude(monkeypatch):
+    from fake_claude import KEY, FakeClaude
+
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    with FakeClaude() as fake:
+        monkeypatch.setenv("ANTHROPIC_BASE_URL", fake.url)
+        monkeypatch.setenv("ANTHROPIC_API_KEY", KEY)
+        yield fake

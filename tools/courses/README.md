@@ -7,6 +7,7 @@ tools/courses/courses validate courses/example-playwright-browser-use
 tools/courses/courses apply courses/example-playwright-browser-use --target local > apply-report.json
 tools/courses/courses apply --all --target local      # every course under courses/
 tools/courses/courses delete courses/example-playwright-browser-use --target local
+tools/courses/courses lessons <notes-folder> --into <course-folder> --dry-run     # lessons from raw notes; without --dry-run it costs money
 tools/courses/courses generate courses/example-playwright-browser-use --dry-run   # quizzes; without --dry-run it costs money
 ```
 
@@ -18,7 +19,7 @@ One folder is one Canvas course; the folder name is its SIS id.
 
 | File | What it is |
 | --- | --- |
-| `NNN-slug.md` | One lesson (a module with its page), in number order. The file name is its id; the first heading is its title and is left out of the page body. Optional front matter: `video: {generate: true}`. |
+| `NNN-slug.md` | One lesson (a module with its page), in number order. The file name is its id; the first heading is its title and is left out of the page body. Optional front matter: `video: {generate: true}`. `lesson:` is written by [`courses lessons`](#lessons). |
 | `NNN-slug.quiz.yml` | The lesson's Classic Quiz. Canvas field names. `reviewed: false` quizzes are skipped. |
 | `course.yml` | Optional. `name`, `course_code`, `default_view`, `public_description`, `defaults.quiz` and `sis_users` (test students, enrolled as active students). |
 | `media.lock.yml` | Optional. Generated video data, written only by the video pipeline. See [Videos](#videos). |
@@ -49,6 +50,34 @@ The author only asks for a video, with `video: {generate: true}` in the note. Ev
 
 This is a shared contract: post a breaking-change heads-up before changing it.
 
+## Lessons
+
+`courses lessons` turns raw notes into lessons that teach, at a high-school reading level, for a person to review ([SWM-354](https://star-with-me.atlassian.net/browse/SWM-354)). Notes and lessons live in two folders, and a lesson gets its note's file name. The notes are never changed.
+
+**A real run spends money. Get the human's OK first, also with `--yes`.** The key, the cost shown and the question before spending work as described in [Quizzes](#quizzes).
+
+```bash
+tools/courses/courses lessons notes/SecurityX_CAS-005 --into courses/SecurityX_CAS-005 --dry-run
+BWS_ACCESS_TOKEN=$(security find-generic-password -s swm-bws -w) bws run -- tools/courses/courses lessons notes/SecurityX_CAS-005 --into courses/SecurityX_CAS-005 --only 001
+```
+
+Every lesson has the same parts, in this order: what you will be able to do, why it matters, short sections (explanation, example, quick check with a hidden answer), a practice situation, words to know, key points. `courses generate` then writes the quiz from the finished lesson.
+
+| Status | Meaning |
+| --- | --- |
+| `new`, `changed` | Gets a lesson: there is none, or the notes changed and nobody edited the lesson. |
+| `unchanged` | Skipped: the notes are the ones the lesson was made from (`notes_hash`). |
+| `edited` | Skipped: the notes changed, but a person edited the lesson (its text no longer matches `text_hash`). Update it by hand, or delete it to get a new one. |
+| `by_hand` | Skipped: a person wrote the lesson. |
+| `too_short` | Skipped: fewer than 30 words of notes, so the lesson would be made up. |
+| `written`, `failed` | What happened to the `new` and `changed` ones. Running again retries only the failed ones. |
+
+**To review:** the comments at the top of each lesson list what Claude added, corrected or found unclear, and which sections are empty in the notes (`to_check` in the output counts them). They never reach Canvas. `reading_grade` is the US school grade of the text by the Flesch-Kincaid formula. It is approximate, and technical terms push it up. Above 12 the command says so. The pull request is the review: `apply` loads any lesson in the course folder.
+
+**Empty sections stay empty.** A heading with nothing under it is never taught, named in the lesson or asked about. Write the section in your notes and run the command again to get it into the lesson.
+
+`src/courses/lessons.py` decides what to write, lays out the page and owns the files. `src/courses/claude_lessons.py` holds the instructions and the answer format.
+
 ## Quizzes
 
 `courses generate` asks Claude to write a quiz for each note that has none, for a person to review ([SWM-221](https://star-with-me.atlassian.net/browse/SWM-221)).
@@ -76,7 +105,7 @@ Attempts, shuffling and other settings come from `course.yml` `defaults.quiz`, n
 
 The cost shown is an estimate from the note's length. A note that Claude's safety check declines is retried on another model, which can add to it. The Claude Console has the real bill.
 
-`src/courses/generate.py` decides what to write and owns the files. `src/courses/claude_writer.py` holds the prompt, the model and the prices, and is the only file that knows the Claude API. Another model is another class with the same `write(note)`.
+`src/courses/generate.py` decides what to write and owns the files. `src/courses/claude_writer.py` holds the instructions and the answer format. `src/courses/claude_api.py` holds the model and the prices, and is the only file that knows the Claude API. Another model is another class with the same `write(note)`.
 
 ## Environment
 
@@ -84,7 +113,7 @@ The cost shown is an estimate from the note's length. A note that Claude's safet
 | --- | --- |
 | `CANVAS_URL` | Default `http://localhost:3000` for `local`; required for `staging`. |
 | `CANVAS_API_TOKEN` | Site admin token. Locally, `tools/apply-example-course.sh` (run by `./start.sh --local`) writes it to `.env` with `tools/canvas-token.rb` (SWM-206). |
-| `ANTHROPIC_API_KEY` | Only for `generate`; see [Quizzes](#quizzes). |
+| `ANTHROPIC_API_KEY` | Only for `lessons` and `generate`; see [Quizzes](#quizzes). |
 | `TEST_STUDENT_PASSWORD` | Required when `course.yml` lists `sis_users`. |
 | `CANVAS_ACCOUNT_ID` | Optional, default `1`: the root account that receives the SIS Import. |
 
@@ -134,7 +163,7 @@ stdout is one JSON object: `course`, `target`, `course_id`, `changes` (`action` 
 | 3 | Canvas rejected part of the apply; rerunning is safe |
 | 4 | `delete` refused: not confirmed, or not a course this tool created |
 
-For `generate`: 2 is a missing key or a Claude API failure (finished quizzes are kept), 3 is one or more notes without a quiz, and 4 is not confirmed.
+For `lessons` and `generate`: 2 is a missing key or a Claude API failure (finished quizzes are kept), 3 is one or more notes without a lesson or quiz, and 4 is not confirmed.
 
 ## Tests
 
@@ -143,4 +172,4 @@ tools/courses/.venv/bin/pip install -r tools/courses/requirements-dev.txt
 tools/courses/.venv/bin/python -m pytest -q tools/courses/tests
 ```
 
-The `generate` tests use the real `anthropic` package against a fake Claude API (`tests/fake_claude.py`) with hand-written replies, so they need no key and cost nothing. The other unit tests run `apply` against an in-memory fake Canvas (`tests/fake_canvas.py`). CI runs them in the "PR Regression: Static and Unit" check (`quick.yml`). "PR Regression: Full Stack and Student Quiz" (`deploy-test.yml`) applies a course twice against the real Canvas and runs `tests/live_check.py`; `tests/local/course-rebuild.sh` then deletes, re-adds and rebuilds courses there.
+The `lessons` and `generate` tests use the real `anthropic` package against a fake Claude API (`tests/fake_claude.py`) with hand-written replies, so they need no key and cost nothing. The other unit tests run `apply` against an in-memory fake Canvas (`tests/fake_canvas.py`). CI runs them in the "PR Regression: Static and Unit" check (`quick.yml`). "PR Regression: Full Stack and Student Quiz" (`deploy-test.yml`) applies a course twice against the real Canvas and runs `tests/live_check.py`; `tests/local/course-rebuild.sh` then deletes, re-adds and rebuilds courses there.

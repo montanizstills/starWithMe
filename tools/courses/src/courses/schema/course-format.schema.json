@@ -297,6 +297,25 @@
               "type": "boolean"
             }
           }
+        },
+        "lesson": {
+          "description": "Written by `courses lessons` (SWM-354): what the lesson was made from, and its text as it was written. Not for authors.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "notes_hash",
+            "text_hash"
+          ],
+          "properties": {
+            "notes_hash": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "text_hash": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          }
         }
       }
     }

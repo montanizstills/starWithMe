@@ -8,6 +8,8 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+KEY = "sk-ant-test-1234567890"
+
 QUESTIONS = [
     {
         "question_type": "multiple_choice_question",
@@ -35,8 +37,27 @@ QUESTIONS = [
 ]
 
 
-def reply(questions=None, stop_reason="end_turn", **changes):
-    text = json.dumps({"questions": QUESTIONS if questions is None else questions})
+LESSON = {
+    "title": "Saying hello in code",
+    "outcomes": ["Say what a function is", "Call one yourself"],
+    "why_it_matters": "You greet people all day. A function lets a computer do it too.",
+    "sections": [{
+        "heading": "What a function is",
+        "explanation": "A **function** is a small job with a name.\n# Two parts\nIt has:\n- a name\n- some steps",
+        "example": "A coffee machine has a button called Latte.\n\n```python\n# not a heading\nhello()\n```",
+        "question": "What does the name do?",
+        "answer": "It lets you ask for the job.",
+    }],
+    "practice": {"situation": "Sam runs a shop.", "tasks": ["Name the job.", "List its steps."], "answer": "1. Greet\n2. Smile"},
+    "key_terms": [{"term": "Function", "meaning": "A job | with a name."}],
+    "key_points": ["A function has a name."],
+    "for_reviewer": [{"kind": "added", "what": "The coffee machine\ncomparison: is it clear?"}, {"kind": "unclear", "what": "The list."}],
+}
+
+
+def reply(questions=None, stop_reason="end_turn", answer=None, **changes):
+    """A quiz with these questions, or any other `answer`."""
+    text = json.dumps(answer or {"questions": QUESTIONS if questions is None else questions})
     return {
         "id": "msg_test", "type": "message", "role": "assistant", "model": "claude-opus-5-6",
         "content": [{"type": "thinking", "thinking": "", "signature": "sig"}, {"type": "text", "text": text}],

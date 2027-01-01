@@ -12,7 +12,7 @@ from html.parser import HTMLParser
 
 import markdown
 
-EXTENSIONS = ["fenced_code", "tables", "sane_lists"]
+EXTENSIONS = ["fenced_code", "tables", "sane_lists", "md_in_html"]  # the last one: <details markdown="1">
 
 
 def md_to_html(text: str) -> str:
@@ -33,6 +33,22 @@ def md_inline(text: str) -> str:
 def md_plain(text: str) -> str:
     """Visible text of a Markdown snippet, for Canvas's plain-text fields."""
     return " ".join(html.unescape(re.sub(r"<[^>]+>", "", md_inline(text))).split())
+
+
+def markdown_problems(text: str) -> list:
+    """Spacing mistakes that leave Markdown marks or grey boxes on the page (SWM-354)."""
+    fence = r"^( *)(```+|~~~+).*?^\1\2[ ]*$"
+    page = md_to_html(re.sub(fence, "", text, flags=re.S | re.M))
+    problems = []
+    if "<pre><code>" in page:
+        problems.append("text indented by 4 or more spaces shows as a grey code box")
+    shown = html.unescape(re.sub(r"<(pre|code)>.*?</\1>", "", page, flags=re.S))
+    shown = re.sub(r"<[^>]+>", "", shown)
+    if re.search(r"^\s*#{1,6}\s+\S", shown, flags=re.M):
+        problems.append("a heading shows its # marks (remove the spaces before it)")
+    if re.search(r"^\s*[-*+]\s+\S", shown, flags=re.M):
+        problems.append("a list runs together as one paragraph (put a blank line before it)")
+    return problems
 
 
 def video_html(video: dict | None) -> str:
