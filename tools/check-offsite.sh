@@ -21,4 +21,4 @@ age=$(offsite_since "$newest"); when=$(offsite_when "$newest")
 if [ "$age" -gt $((OFFSITE_MAX_HOURS * 3600)) ]; then
   echo "The newest copy is $((age / 3600)) hours old (limit $OFFSITE_MAX_HOURS), made $when. On the VM: journalctl -u swm-backup"; exit 1
 fi
-echo "Newest copy: $when, $((age / 3600))h $((age % 3600 / 60))m old (limit ${OFFSITE_MAX_HOURS}h)"
+echo "Newest copy: $when, $((age / 3600))H $((age % 3600 / 60))m old"

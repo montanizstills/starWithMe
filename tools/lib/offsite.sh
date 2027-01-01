@@ -56,10 +56,10 @@ offsite_age() { # offsite_age <daily|weekly>
   if [ "$newest" = none ]; then echo none; else offsite_since "$newest"; fi
 }
 
-# 1798791480 -> 2027-01-01 03:18 EST (08:18 UTC). The server's clock is UTC, the
+# 1798791480 -> 2027-01-01 03:18 EST (08:18UTC). The server's clock is UTC, the
 # team is on Eastern time. GNU date takes -d @N, macOS -r N.
 offsite_when() {
   local utc
   utc=$(date -u -d "@$1" +%H:%M 2>/dev/null || date -u -r "$1" +%H:%M)
-  echo "$(TZ=America/New_York date -d "@$1" '+%Y-%m-%d %H:%M %Z' 2>/dev/null || TZ=America/New_York date -r "$1" '+%Y-%m-%d %H:%M %Z') ($utc UTC)"
+  echo "$(TZ=America/New_York date -d "@$1" '+%Y-%m-%d %H:%M %Z' 2>/dev/null || TZ=America/New_York date -r "$1" '+%Y-%m-%d %H:%M %Z') (${utc}UTC)"
 }

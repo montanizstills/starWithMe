@@ -101,8 +101,8 @@ echo "a late backup: a warning in --status, a failure only in --check-offsite"
 check() { run ./start.sh --check-offsite; }
 warned() { [ "$rc" = 0 ] && grep -q '^WARNING: ' "$work/out" && grep -q '^Overall: OK, 1 warning: Off-VM backup' "$work/out" && grep -q "$1" "$work/out"; }
 status
-clock='[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} E[SD]T [(][0-9]{2}:[0-9]{2} UTC[)]'
-t "--status shows the newest copy's time and age" bash -c "[ $rc = 0 ] && grep -qE 'Newest copy: $clock, 0h 0m old' '$work/out' && grep -q '^Overall: OK$' '$work/out'"
+clock='[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} E[SD]T [(][0-9]{2}:[0-9]{2}UTC[)]'
+t "--status shows the newest copy's time and age" bash -c "[ $rc = 0 ] && grep -qE 'Newest copy: $clock, 0H 0m old$' '$work/out' && grep -q '^Overall: OK$' '$work/out'"
 check
 t "--check-offsite passes on a fresh copy" [ "$rc" = 0 ]
 late=$(($(date +%s) + 27 * 3600))
@@ -111,7 +111,7 @@ t "27 hours old: --status warns and stays OK" warned '27 hours old'
 OFFSITE_NOW=$late check
 t "27 hours old: --check-offsite fails" bash -c "[ $rc = 1 ] && grep -qE '27 hours old .*made $clock' '$work/out'"
 t "the time is on a 24-hour clock, in Eastern time and UTC, winter and summer" bash -c ". tools/lib/stack.sh; . tools/lib/offsite.sh
-  [ \"\$(offsite_when 1798791480)\" = '2027-01-01 03:18 EST (08:18 UTC)' ] && [ \"\$(offsite_when 1814476680)\" = '2027-07-01 17:18 EDT (21:18 UTC)' ]"
+  [ \"\$(offsite_when 1798791480)\" = '2027-01-01 03:18 EST (08:18UTC)' ] && [ \"\$(offsite_when 1814476680)\" = '2027-07-01 17:18 EDT (21:18UTC)' ]"
 BACKUP_S3_ENDPOINT=http://127.0.0.1:1 AWS_MAX_ATTEMPTS=1 status
 t "S3 can't be reached: --status warns and stays OK" warned 'their age is unknown'
 BACKUP_S3_ENDPOINT=http://127.0.0.1:1 AWS_MAX_ATTEMPTS=1 check
