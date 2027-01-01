@@ -55,7 +55,7 @@ jobs:
 
       # Templates, then the real commands against a stand-in for S3: encrypted,
       # 7 daily and 4 weekly, no right to delete, and restored on an empty machine
-      - name: AWS setup code and encrypted off-VM backup (SWM-257, SWM-303, SWM-304, SWM-278)
+      - name: AWS setup code and encrypted off-VM backup (SWM-257, SWM-303, SWM-304, SWM-278, SWM-311)
         run: |
           sudo apt-get install -y -qq age > /dev/null
           python -m venv "$RUNNER_TEMP/aws"
