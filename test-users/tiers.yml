@@ -1,50 +1,20 @@
-# Test users at each subscription tier (SWM runbook: "Test users runbook" on
-# Confluence, page 11534337). tools/test-users.sh reads this file.
+# Test users by subscription level (SWM-344; Test users runbook on Confluence,
+# page 11534337). tools/test-users.sh reads this file.
 #
-# SWM-344. PROPOSED, NOT DECIDED. Pricing (SWM-171, SWM-176) and LiveAvatar minutes
-# (SWM-268) are still open, so these tiers are a first guess built from what is
-# decided: access lasts 12 months from purchase, and the leaning on SWM-268 is
-# minutes included with the course plus top-up packs. Rename, add or remove
-# tiers here when those cards are decided; the tool needs no change.
+# Decided 2027-01-01 (Montaniz): for now there are two levels, subscribed and
+# not subscribed. A subscribed student is a Canvas user with a login; a
+# not-subscribed person has no Canvas user, so there is nothing to make for
+# them. Other levels and edge cases are collected on a backlog card before
+# any is added here.
 #
-# Per tier:
-#   description     what kind of student this stands for
-#   courses         course SIS ids (the folder name under courses/) to enrol in
-#   enrollment      active, or concluded (the student's access has ended)
-#   avatar_minutes  LiveAvatar minutes this student should have. Recorded only:
-#                   nothing enforces minutes until the ledger exists (SWM-265).
+# Per level:
+#   description  what kind of student this stands for
+#   courses      course SIS ids (the folder name under courses/) to enrol in
 #
-# Logins are test-<tier>-<NN>, for example test-course-01. No email, and no
-# password in this file: every tier user gets TEST_TIER_PASSWORD from .env.
+# Logins are test-<level>-<NN>, for example test-subscribed-01. No email, and
+# no password in this file: every user gets TEST_TIER_PASSWORD from .env.
 
 tiers:
-  visitor:
-    description: Signed up, has not bought anything
-    courses: []
-    enrollment: active
-    avatar_minutes: 0
-  course:
-    description: Bought one course, no live avatar minutes
+  subscribed:
+    description: A subscribed student, a Canvas user with a login
     courses: [example-playwright-browser-use]
-    enrollment: active
-    avatar_minutes: 0
-  avatar:
-    description: Bought one course with the minutes that come with it
-    courses: [example-playwright-browser-use]
-    enrollment: active
-    avatar_minutes: 30
-  topup:
-    description: Course plus a bought top-up pack of extra minutes
-    courses: [example-playwright-browser-use]
-    enrollment: active
-    avatar_minutes: 90
-  out-of-minutes:
-    description: Course with every avatar minute used up
-    courses: [example-playwright-browser-use]
-    enrollment: active
-    avatar_minutes: 0
-  expired:
-    description: Bought the course more than 12 months ago; access has ended
-    courses: [example-playwright-browser-use]
-    enrollment: concluded
-    avatar_minutes: 0

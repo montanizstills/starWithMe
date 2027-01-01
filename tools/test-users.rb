@@ -1,12 +1,12 @@
-# Make or update test users at a subscription tier, inside the web container.
+# Make or update test users at a subscription level, inside the web container.
 # tools/test-users.sh runs it; don't run it by hand:
 #
 #   docker compose exec -T -e TIERS_YAML -e TIER -e COUNT -e TEST_TIER_PASSWORD web \
 #     bundle exec rails runner "$(cat tools/test-users.rb)"
 #
-# TIERS_YAML is test-users/tiers.yml. TIER is a tier name or "all", COUNT how
-# many users per tier. Safe to run again: an existing user gets its password
-# reset to TEST_TIER_PASSWORD and its enrolments brought in line with the tier.
+# TIERS_YAML is test-users/tiers.yml. TIER is a level name or "all", COUNT how
+# many users per level. Safe to run again: an existing user gets its password
+# reset to TEST_TIER_PASSWORD and its enrolments brought in line with the level.
 # Prints one line per user, ROW=<json>, and never the password.
 require "yaml"
 require "json"
@@ -34,8 +34,6 @@ end
 names.each do |tier|
   spec = tiers.fetch(tier)
   courses = Array(spec["courses"]).map { |sis| [sis, find_course.call(sis)] }
-  state = spec.fetch("enrollment", "active")
-  abort "#{tier}: enrollment must be active or concluded" unless %w[active concluded].include?(state)
 
   (1..count).each do |i|
     login = format("test-%s-%02d", tier, i)
@@ -56,21 +54,17 @@ names.each do |tier|
     end
 
     wanted = courses.map { |_, c| c.id }
-    # Leave courses the tier no longer lists
+    # Leave courses the level no longer lists
     user.enrollments.where(type: "StudentEnrollment").where.not(course_id: wanted)
         .where.not(workflow_state: "deleted").each(&:destroy)
     courses.each do |_, course|
       e = course.student_enrollments.where(user_id: user.id).where.not(workflow_state: "deleted").first
       e ||= course.enroll_student(user, enrollment_state: "active", allow_multiple_enrollments: false)
-      if state == "concluded"
-        e.conclude unless e.workflow_state == "completed"
-      elsif e.workflow_state != "active"
-        e.workflow_state = "active"
-        e.save!
-      end
+      next if e.workflow_state == "active"
+      e.workflow_state = "active"
+      e.save!
     end
 
-    puts "ROW=" + JSON.generate(login: login, tier: tier, made: made, courses: courses.map(&:first),
-                                enrollment: state, avatar_minutes: spec.fetch("avatar_minutes", 0))
+    puts "ROW=" + JSON.generate(login: login, tier: tier, made: made, courses: courses.map(&:first))
   end
 end

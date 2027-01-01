@@ -157,16 +157,16 @@ jobs:
           rm -f tokens
           exit "$rc"
 
-      # SWM-344: one test user per subscription tier against the real Canvas.
-      # Run twice (the second makes nothing new), each logs in with
-      # TEST_TIER_PASSWORD (a real login form post), and each tier's enrolment
-      # is what test-users/tiers.yml says. The password goes to curl from a file.
-      - name: Test users per subscription tier (SWM-344)
+      # SWM-344: subscribed test users against the real Canvas. Run twice
+      # (the second makes nothing new), each logs in with TEST_TIER_PASSWORD
+      # (a real login form post) and is an active student in its course.
+      # The password goes to curl from a file.
+      - name: Subscribed test users (SWM-344)
         run: |
           set -o pipefail
-          tools/test-users.sh all 1 | tee tiers-first.txt
+          tools/test-users.sh subscribed 2 | tee tiers-first.txt
           echo "::add-mask::$(sed -n 's/^TEST_TIER_PASSWORD=//p' .env)"
-          tools/test-users.sh all 1 | tee tiers-second.txt
+          tools/test-users.sh subscribed 2 | tee tiers-second.txt
           [ "$(awk 'NR>1 && $3=="yes"' tiers-second.txt | wc -l)" = 0 ] || { echo "second run made new users"; exit 1; }
           umask 077; mkdir -p tiers
           sed -n 's/^TEST_TIER_PASSWORD=//p' .env | tr -d '\n' > tiers/pw
@@ -184,16 +184,11 @@ jobs:
               | curl -fsS -K - "http://localhost:3000/api/v1/users/sis_user_id:$1/enrollments?state%5B%5D=active&state%5B%5D=completed" \
               | jq -r '[.[].enrollment_state] | sort | join(",")'
           }
-          for tier in $(tools/test-users.sh list); do
-            code="$(login "test-$tier-01")"; got="$(states "test-$tier-01")"
-            echo "test-$tier-01: login HTTP $code, enrolments [$got]"
-            [ "$code" = 302 ] || { echo "test-$tier-01 cannot log in"; exit 1; }
-            case "$tier" in
-              visitor) want="" ;;
-              expired) want="completed" ;;
-              *) want="active" ;;
-            esac
-            [ "$got" = "$want" ] || { echo "test-$tier-01: want [$want]"; exit 1; }
+          for u in test-subscribed-01 test-subscribed-02; do
+            code="$(login "$u")"; got="$(states "$u")"
+            echo "$u: login HTTP $code, enrolments [$got]"
+            [ "$code" = 302 ] || { echo "$u cannot log in"; exit 1; }
+            [ "$got" = active ] || { echo "$u: want [active]"; exit 1; }
           done
           rm -rf tiers
 

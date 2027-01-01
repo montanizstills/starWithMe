@@ -7,7 +7,7 @@
 #   bash <(curl -fsSL <raw URL>) deploy  [ref] [image_tag]   default: dev latest
 #   bash <(curl -fsSL <raw URL>) inject  [ref] [course]      default: dev courses/example-playwright-browser-use
 #   bash <(curl -fsSL <raw URL>) student [ref]               default: dev
-#   bash <(curl -fsSL <raw URL>) users   [tier|all|list] [count]  test users per subscription tier, default: all 1
+#   bash <(curl -fsSL <raw URL>) users   [level|all|list] [count] subscribed test users, default: all 1
 #   bash <(curl -fsSL <raw URL>) status
 #   bash <(curl -fsSL <raw URL>) check                    proof for SWM-202 / SWM-36, no secrets
 #   bash <(curl -fsSL <raw URL>) smoke   [ref]               smoke tests on this stack (SWM-38, SWM-201)
@@ -117,7 +117,7 @@ case "$cmd" in
     ;;
 
   users)
-    # Test users at each subscription tier (Test users runbook, Confluence
+    # Subscribed test users (SWM-344, Test users runbook, Confluence
     # 11534337). Their shared password is TEST_TIER_PASSWORD in .env.
     tier=${1:-all}; count=${2:-1}
     checkout dev
@@ -178,6 +178,6 @@ case "$cmd" in
     ;;
 
   *)
-    echo "Usage: staging.sh deploy [ref] [image_tag] | inject [ref] [course] | student [ref] | users [tier|all|list] [count] | smoke [ref] | status | check"
+    echo "Usage: staging.sh deploy [ref] [image_tag] | inject [ref] [course] | student [ref] | users [level|all|list] [count] | smoke [ref] | status | check"
     ;;
 esac
